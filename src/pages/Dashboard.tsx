@@ -20,7 +20,11 @@ export default function Dashboard() {
   const acc = useAccounts()
 
   const txs = useLiveQuery(() => db.transactions.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray(), [month])
-  const recent = useLiveQuery(() => db.transactions.orderBy('date').reverse().limit(5).toArray(), [])
+  // Newest date first; within a day, the most recently saved first.
+  const recent = useLiveQuery(async () => {
+    const latest = await db.transactions.orderBy('date').reverse().limit(30).toArray()
+    return latest.sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt).slice(0, 5)
+  }, [])
   const hasAny = useLiveQuery(async () => (await db.transactions.count()) > 0, [])
   const categories = useLiveQuery(() => db.categories.toArray(), [])
   const settings = useLiveQuery(async () => {
@@ -54,11 +58,11 @@ export default function Dashboard() {
 
   return (
     <main className="px-4 pt-3">
-      <header className="mb-2 flex min-h-12 items-center justify-between">
+      <header className="mb-2 flex min-h-12 items-center justify-between gap-1">
         <MonthPicker month={month} onChange={setMonth} as="title" />
         <Link
           to="/settings"
-          className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2"
+          className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2"
           aria-label={t('nav_settings')}
           title={t('nav_settings')}
         >

@@ -180,6 +180,7 @@ export default function Analysis() {
               <>
                 <SectionTitle>{t('an_daily')}</SectionTitle>
                 <SimpleBarChart
+                  columns={[t('form_date'), t('expense')]}
                   data={a.daily.map((d) => ({
                     label: String(parseISODate(d.date).getDate()),
                     tooltipLabel: new Intl.DateTimeFormat(locale(lang), { weekday: 'short', day: 'numeric', month: 'short' }).format(parseISODate(d.date)),
@@ -199,6 +200,7 @@ export default function Analysis() {
             <Card>
               <SectionTitle>{t('an_weekday')}</SectionTitle>
               <SimpleBarChart
+                columns={[t('an_weekdayCol'), t('an_avgCol')]}
                 height={140}
                 highlight={maxWeekday}
                 data={a.weekdays.map((w) => ({

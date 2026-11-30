@@ -8,7 +8,7 @@ import { useObjectUrl } from '../lib/useObjectUrl'
 import { useAccounts } from '../lib/useAccounts'
 import AccountSelect from './AccountSelect'
 import { CategoryIcon, catColor, tint } from './icons'
-import { Field, Segmented, btnPrimary, btnSecondary, inputCls } from './ui'
+import { Field, Segmented, btnPrimary, btnSecondary, inputCls, useRovingRadio } from './ui'
 
 export interface LowConfidence {
   amount?: boolean
@@ -46,7 +46,7 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
   const [saving, setSaving] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
   const imageUrl = useObjectUrl(receiptImage)
-  const ids = { merchants: useId(), more: useId() }
+  const ids = { merchants: useId(), more: useId(), category: useId() }
 
   // Default account: the one used last time.
   useEffect(() => {
@@ -62,6 +62,16 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
     if (!categories.length) return
     if (!categories.some((c) => c.id === categoryId)) setCategoryId(categories[0].id)
   }, [categories, categoryId])
+
+  const pickCategory = (i: number) => {
+    setCategoryId(categories[i].id)
+    setTouched((s) => ({ ...s, category: true }))
+  }
+  const catRoving = useRovingRadio(
+    categories.length,
+    categories.findIndex((c) => c.id === categoryId),
+    pickCategory,
+  )
 
   // Recent shop / payee names for suggestions.
   const recentMerchants = useLiveQuery(async () => {
@@ -154,21 +164,24 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
         />
       </Field>
 
-      <fieldset>
-        <legend className="mb-1.5 block text-label font-medium text-ink-2">{t('form_category')}</legend>
-        <div className="grid grid-cols-4 gap-2">
-          {categories.map((c) => {
+      <div>
+        <span id={ids.category} className="mb-1.5 block text-label font-medium text-ink-2">
+          {t('form_category')}
+        </span>
+        <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-labelledby={ids.category}>
+          {categories.map((c, i) => {
             const selected = categoryId === c.id
             const color = catColor(c.color)
             return (
               <button
                 type="button"
                 key={c.id}
-                onClick={() => {
-                  setCategoryId(c.id)
-                  setTouched((s) => ({ ...s, category: true }))
-                }}
-                aria-pressed={selected}
+                ref={catRoving.ref(i)}
+                role="radio"
+                aria-checked={selected}
+                tabIndex={catRoving.tabIndex(i)}
+                onKeyDown={catRoving.onKeyDown(i)}
+                onClick={() => pickCategory(i)}
                 className={`flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 text-caption ${
                   selected ? 'border-brand bg-brand-soft font-semibold text-ink' : 'border-line bg-surface text-ink-2'
                 }`}
@@ -185,7 +198,7 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
           })}
         </div>
         {errors.category && <Err>{errors.category}</Err>}
-      </fieldset>
+      </div>
 
       {accounts.length > 1 && (
         <AccountSelect

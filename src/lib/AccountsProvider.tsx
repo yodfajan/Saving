@@ -1,7 +1,8 @@
 import { createContext, useMemo, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Account } from '../db/db'
-import { computeBalances, totalBalance } from './accounts'
+import type { Account } from '../db/db'
+import { totalBalance } from './accounts'
+import { loadBalances } from './balanceCache'
 
 export interface AccountsValue {
   loaded: boolean
@@ -15,18 +16,11 @@ const empty: AccountsValue = { loaded: false, accounts: [], byId: new Map(), bal
 export const AccountsContext = createContext<AccountsValue>(empty)
 
 /**
- * One live query for accounts and balances, shared by every screen and form
- * (instead of each component re-reading all transactions on its own).
+ * One live query for accounts and balances, shared by every screen and form.
+ * Older months come from a cache (see balanceCache), so a save only re-reads recent records.
  */
 export function AccountsProvider({ children }: { children: ReactNode }) {
-  const data = useLiveQuery(async () => {
-    const [accounts, txs, transfers] = await Promise.all([
-      db.accounts.orderBy('createdAt').toArray(),
-      db.transactions.toArray(),
-      db.transfers.toArray(),
-    ])
-    return { accounts, balances: computeBalances(accounts, txs, transfers) }
-  }, [])
+  const data = useLiveQuery(() => loadBalances(), [])
 
   const value = useMemo<AccountsValue>(() => {
     if (!data) return empty

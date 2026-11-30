@@ -4,7 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Download, FileJson, FileSpreadsheet, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import { CATEGORY_ICONS, CategoryIcon, IconBadge, catColor } from '../components/icons'
 import { useToast } from '../components/Toast'
-import { Card, Field, Hint, IconButton, Page, SectionTitle, Segmented, btnSecondary, inputCls } from '../components/ui'
+import { Card, Field, Hint, IconButton, InlineConfirm, Page, SectionTitle, Segmented, btnSecondary, inputCls, useRovingRadio } from '../components/ui'
 import { db, setSetting, type TxType } from '../db/db'
 import { PALETTE } from '../db/seed'
 import { useI18n, type Lang } from '../i18n/I18nProvider'
@@ -16,6 +16,8 @@ export default function Settings() {
   const { t, lang, setLang } = useI18n()
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState<string>()
+  const [pendingImport, setPendingImport] = useState<File>()
+  const [confirmClear, setConfirmClear] = useState(false)
 
   return (
     <Page title={t('set_title')} back="/">
@@ -66,32 +68,55 @@ export default function Settings() {
               type="file"
               accept="application/json,.json"
               hidden
-              onChange={async (e) => {
+              onChange={(e) => {
                 const f = e.target.files?.[0]
                 e.target.value = ''
-                if (!f || !confirm(t('set_importConfirm'))) return
-                try {
-                  await importJSON(f)
-                  setMsg(t('set_importDone'))
-                } catch {
-                  setMsg(t('set_importFail'))
+                if (f) {
+                  setMsg(undefined)
+                  setPendingImport(f)
                 }
               }}
             />
+            {pendingImport && (
+              <InlineConfirm
+                message={t('set_importConfirm')}
+                confirmLabel={t('confirm_restore')}
+                onCancel={() => setPendingImport(undefined)}
+                onConfirm={async () => {
+                  const f = pendingImport
+                  setPendingImport(undefined)
+                  try {
+                    await importJSON(f)
+                    setMsg(t('set_importDone'))
+                  } catch {
+                    setMsg(t('set_importFail'))
+                  }
+                }}
+              />
+            )}
             {msg && (
               <p className="flex items-center gap-2 text-label text-ink-2" role="status">
                 <FileJson size={16} aria-hidden /> {msg}
               </p>
             )}
-            <button
-              type="button"
-              className={`${btnSecondary} mt-4 text-bad`}
-              onClick={async () => {
-                if (confirm(t('set_clearConfirm'))) await clearAll()
-              }}
-            >
-              <Trash2 size={18} aria-hidden /> {t('set_clear')}
-            </button>
+            {confirmClear ? (
+              <div className="mt-4">
+                <InlineConfirm
+                  message={t('set_clearConfirm')}
+                  confirmLabel={t('confirm_clear')}
+                  onCancel={() => setConfirmClear(false)}
+                  onConfirm={async () => {
+                    setConfirmClear(false)
+                    await clearAll()
+                    setMsg(t('set_cleared'))
+                  }}
+                />
+              </div>
+            ) : (
+              <button type="button" className={`${btnSecondary} mt-4 text-bad`} onClick={() => setConfirmClear(true)}>
+                <Trash2 size={18} aria-hidden /> {t('set_clear')}
+              </button>
+            )}
           </div>
         </Card>
         <p className="text-center text-caption text-muted">Saving v0.2.0</p>
@@ -102,6 +127,7 @@ export default function Settings() {
 
 function BudgetField() {
   const { t } = useI18n()
+  const toast = useToast()
   const stored = useLiveQuery(async () => (await db.settings.get('monthlyBudget'))?.value as number | undefined, [])
   const [value, setValue] = useState('')
   useEffect(() => {
@@ -116,9 +142,12 @@ function BudgetField() {
         placeholder="0.00"
         value={value}
         onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ''))}
-        onBlur={(e) => {
+        onBlur={async (e) => {
           const n = Number(e.currentTarget.value)
-          void setSetting('monthlyBudget', n > 0 ? Math.round(n * 100) / 100 : undefined)
+          const next = n > 0 ? Math.round(n * 100) / 100 : undefined
+          if (next === stored) return
+          await setSetting('monthlyBudget', next)
+          toast(t('toast_settingSaved'))
         }}
       />
     </Field>
@@ -128,6 +157,7 @@ function BudgetField() {
 function OwnerNamesField() {
   const { t } = useI18n()
   const { hash } = useLocation()
+  const toast = useToast()
   const ref = useRef<HTMLTextAreaElement>(null)
   const stored = useLiveQuery(async () => ((await db.settings.get('ownerNames'))?.value as string[] | undefined) ?? [], [])
   const [value, setValue] = useState('')
@@ -149,15 +179,15 @@ function OwnerNamesField() {
           placeholder="สมชาย ใจดี"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          onBlur={(e) =>
-            void setSetting(
-              'ownerNames',
-              e.currentTarget.value
-                .split('\n')
-                .map((s) => s.trim())
-                .filter(Boolean),
-            )
-          }
+          onBlur={async (e) => {
+            const names = e.currentTarget.value
+              .split('\n')
+              .map((s) => s.trim())
+              .filter(Boolean)
+            if (names.join('\n') === (stored ?? []).join('\n')) return
+            await setSetting('ownerNames', names)
+            toast(t('toast_settingSaved'))
+          }}
         />
       </Field>
     </div>
@@ -172,6 +202,8 @@ function CategoryManager() {
   const [type, setType] = useState<TxType>('expense')
   const [name, setName] = useState('')
   const [icon, setIcon] = useState(ICONS[0])
+  const iconRoving = useRovingRadio(ICONS.length, ICONS.indexOf(icon), (n) => setIcon(ICONS[n]))
+  const iconLabel = (i: string) => `${t('set_icon')} ${ICONS.indexOf(i) + 1}`
   const data = useLiveQuery(async () => {
     const [cats, txs] = await Promise.all([db.categories.where('type').equals(type).toArray(), db.transactions.where('type').equals(type).toArray()])
     const counts = new Map<number, number>()
@@ -223,12 +255,16 @@ function CategoryManager() {
           {t('set_icon')}
         </span>
         <div className="grid grid-cols-6 gap-1.5" role="radiogroup" aria-labelledby="icon-label">
-          {ICONS.map((i) => (
+          {ICONS.map((i, n) => (
             <button
               type="button"
               key={i}
+              ref={iconRoving.ref(n)}
               role="radio"
               aria-checked={icon === i}
+              aria-label={iconLabel(i)}
+              tabIndex={iconRoving.tabIndex(n)}
+              onKeyDown={iconRoving.onKeyDown(n)}
               onClick={() => setIcon(i)}
               className={`flex aspect-square min-h-11 items-center justify-center rounded-lg ${
                 icon === i ? 'bg-brand-soft text-brand ring-2 ring-brand' : 'bg-surface-2 text-ink-2'

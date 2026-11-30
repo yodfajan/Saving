@@ -1,6 +1,7 @@
 import { db, type Transaction } from '../db/db'
 import { defaultAccount, defaultCategories } from '../db/seed'
 import type { Lang } from '../i18n/I18nProvider'
+import { invalidateBalances } from './balanceCache'
 import { categoryName, todayISO } from './format'
 
 const BACKUP_FORMAT = 'saving-app-backup'
@@ -97,6 +98,8 @@ export async function importJSON(file: File) {
     accounts = [{ ...defaultAccount, id: 1, createdAt: Date.now() }]
     transactions = transactions.map((t) => ({ ...t, accountId: 1 }))
   }
+  // clear() skips Dexie hooks, so reset the cached balances explicitly.
+  invalidateBalances()
   await db.transaction('rw', ALL_TABLES(), async () => {
     await Promise.all(ALL_TABLES().map((t) => t.clear()))
     await db.transactions.bulkPut(transactions)
@@ -107,12 +110,15 @@ export async function importJSON(file: File) {
     await db.accounts.bulkPut(accounts)
     await db.transfers.bulkPut(d.transfers ?? [])
   })
+  invalidateBalances()
 }
 
 export async function clearAll() {
+  invalidateBalances()
   await db.transaction('rw', ALL_TABLES(), async () => {
     await Promise.all(ALL_TABLES().map((t) => t.clear()))
     await db.categories.bulkAdd(defaultCategories)
     await db.accounts.add({ ...defaultAccount, createdAt: Date.now() })
   })
+  invalidateBalances()
 }

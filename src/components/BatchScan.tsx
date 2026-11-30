@@ -10,7 +10,7 @@ import { findDuplicate, loadClassifyContext, saveDraft } from '../lib/slipStore'
 import type { Draft, DraftMode } from '../lib/slips'
 import { useAccounts } from '../lib/useAccounts'
 import { useToast } from './Toast'
-import { Page, ProgressBar, Segmented, btnPrimary, inputCls } from './ui'
+import { InlineConfirm, Page, ProgressBar, Segmented, btnPrimary, inputCls } from './ui'
 
 interface Item {
   file: File
@@ -55,6 +55,7 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
   const toast = useToast()
   const [items, setItems] = useState<Item[]>(() => files.map((file) => ({ file, url: '', status: 'waiting', include: false })))
   const [saving, setSaving] = useState(false)
+  const [confirmCancel, setConfirmCancel] = useState(false)
   const started = useRef(false)
   const urls = useRef<string[]>([])
 
@@ -135,10 +136,10 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
     navigate('/transactions', { replace: true })
   }
 
+  const readCount = items.filter((i) => i.status === 'done').length
   function cancel() {
-    const read = items.filter((i) => i.status === 'done').length
-    if (read && !confirm(t('batch_discard', { n: read }))) return
-    onCancel()
+    if (readCount) setConfirmCancel(true)
+    else onCancel()
   }
 
   const accountOptions = accounts.map((a) => (
@@ -164,6 +165,17 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
         </button>
       }
     >
+      {confirmCancel && (
+        <div className="mb-3">
+          <InlineConfirm
+            message={t('batch_discard', { n: readCount })}
+            confirmLabel={t('confirm_discard')}
+            onCancel={() => setConfirmCancel(false)}
+            onConfirm={onCancel}
+          />
+        </div>
+      )}
+
       {done < items.length && (
         <div className="mb-3 space-y-2" role="status" aria-live="polite">
           <p className="flex items-center gap-2 text-label font-medium">

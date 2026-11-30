@@ -95,7 +95,7 @@ export function MonthPicker({ month, onChange, as = 'control' }: { month: string
   const isNow = month === todayISO().slice(0, 7)
   const label = formatMonth(month, lang)
   return (
-    <div className={`flex items-center ${as === 'control' ? 'rounded-full border border-line bg-surface' : '-ml-3'}`}>
+    <div className={`flex items-center ${as === 'control' ? 'shrink-0 rounded-full border border-line bg-surface' : '-ml-3 min-w-0'}`}>
       <IconButton label={t('month_prev')} onClick={() => onChange(addMonths(month, -1))}>
         <ChevronLeft size={20} />
       </IconButton>
@@ -118,6 +118,33 @@ export function MonthPicker({ month, onChange, as = 'control' }: { month: string
       )}
     </div>
   )
+}
+
+/**
+ * Keyboard behaviour of a radio group: only the chosen item is in the Tab order,
+ * arrow keys move (and select) within the group, disabled items are skipped.
+ */
+export function useRovingRadio(count: number, current: number, select: (i: number) => void, isDisabled?: (i: number) => boolean) {
+  const refs = useRef<(HTMLElement | null)[]>([])
+  const focusable = current >= 0 && !isDisabled?.(current) ? current : [...Array(count).keys()].find((i) => !isDisabled?.(i)) ?? 0
+  return {
+    ref: (i: number) => (el: HTMLElement | null) => {
+      refs.current[i] = el
+    },
+    tabIndex: (i: number) => (i === focusable ? 0 : -1),
+    onKeyDown: (i: number) => (e: React.KeyboardEvent) => {
+      const dir = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0
+      if (!dir) return
+      e.preventDefault()
+      let next = i
+      for (let step = 0; step < count; step++) {
+        next = (next + dir + count) % count
+        if (!isDisabled?.(next)) break
+      }
+      select(next)
+      refs.current[next]?.focus()
+    },
+  }
 }
 
 /** Single-choice switch. Radio-group semantics, arrow keys move the choice. */
@@ -192,6 +219,37 @@ export function Field({ label, children, hint }: { label: string; children: Reac
       {children}
       {hint}
     </label>
+  )
+}
+
+/**
+ * In-place confirmation for the rare destructive bulk actions (restore, delete everything,
+ * discard read slips). Inline instead of a browser dialog; focus moves to the safe choice.
+ */
+export function InlineConfirm({
+  message,
+  confirmLabel,
+  onConfirm,
+  onCancel,
+}: {
+  message: string
+  confirmLabel: string
+  onConfirm: () => void
+  onCancel: () => void
+}) {
+  const { t } = useI18n()
+  return (
+    <div className="rounded-xl border border-warn-line bg-warn-soft p-3" role="alertdialog" aria-label={message}>
+      <p className="mb-3 text-label text-ink">{message}</p>
+      <div className="flex gap-2">
+        <button type="button" className={`${btnSecondary} flex-1`} onClick={onCancel} autoFocus>
+          {t('goal_cancel')}
+        </button>
+        <button type="button" className={`${btnSecondary} flex-1 border-bad text-bad`} onClick={onConfirm}>
+          {confirmLabel}
+        </button>
+      </div>
+    </div>
   )
 }
 

@@ -91,11 +91,58 @@ export function SimpleBarChart({
   color = 'var(--expense)',
   height = 160,
   highlight,
+  columns,
 }: {
   data: { label: string; value: number; tooltipLabel?: string }[]
   color?: string
   height?: number
   /** Index of a bar to emphasise (others are drawn lighter) */
+  highlight?: number
+  /** Header labels for the table view: [row label, value] */
+  columns: [string, string]
+}) {
+  const { t, lang } = useI18n()
+  const [asTable, setAsTable] = useState(false)
+  return (
+    <div>
+      <div className="-mt-1 mb-1 flex justify-end">
+        <button type="button" className={linkCls} onClick={() => setAsTable((v) => !v)}>
+          {asTable ? t('dash_chart') : t('dash_table')}
+        </button>
+      </div>
+      {asTable ? (
+        <table className="tabular w-full text-label">
+          <thead className="text-caption text-muted">
+            <tr>
+              <th className="py-1 text-left font-medium">{columns[0]}</th>
+              <th className="py-1 text-right font-medium">{columns[1]}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((d, i) => (
+              <tr key={i} className={`border-t border-line ${highlight === i ? 'font-semibold' : ''}`}>
+                <td className="py-2">{d.tooltipLabel ?? d.label}</td>
+                <td className="py-2 text-right">{formatTHB(d.value, lang)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <BarArea data={data} color={color} height={height} highlight={highlight} />
+      )}
+    </div>
+  )
+}
+
+function BarArea({
+  data,
+  color,
+  height,
+  highlight,
+}: {
+  data: { label: string; value: number; tooltipLabel?: string }[]
+  color: string
+  height: number
   highlight?: number
 }) {
   const { lang } = useI18n()

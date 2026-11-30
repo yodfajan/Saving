@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, Trash2 } from 'lucide-react'
+import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { catColor } from '../components/icons'
 import { useToast } from '../components/Toast'
 import { Card, Field, IconButton, Page, ProgressBar, Segmented, btnPrimary, btnSecondary, inputCls } from '../components/ui'
@@ -27,10 +27,11 @@ export default function Goals() {
         !creating && (
           <button
             type="button"
-            className="flex min-h-11 items-center gap-1.5 rounded-full bg-brand-soft px-4 text-label font-medium text-brand"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-soft px-3 text-label font-medium text-brand min-[360px]:px-4"
             onClick={() => setCreating(true)}
+            aria-label={t('goal_new')}
           >
-            <Plus size={18} aria-hidden /> {t('goal_new')}
+            <Plus size={18} aria-hidden /> <span className="hidden min-[360px]:inline">{t('goal_new')}</span>
           </button>
         )
       }
@@ -51,28 +52,31 @@ export default function Goals() {
   )
 }
 
-function NewGoal({ colorIndex, onDone }: { colorIndex: number; onDone: () => void }) {
+/** Create a goal, or edit one in place (history is kept). */
+function NewGoal({ colorIndex = 0, initial, onDone }: { colorIndex?: number; initial?: Goal; onDone: () => void }) {
   const { t } = useI18n()
-  const [name, setName] = useState('')
-  const [target, setTarget] = useState('')
-  const [targetDate, setTargetDate] = useState('')
+  const toast = useToast()
+  const [name, setName] = useState(initial?.name ?? '')
+  const [target, setTarget] = useState(initial ? String(initial.targetAmount) : '')
+  const [targetDate, setTargetDate] = useState(initial?.targetDate ?? '')
   const valid = name.trim() && Number(target) > 0
 
   async function create(e: React.FormEvent) {
     e.preventDefault()
     if (!valid) return
-    await db.goals.add({
-      name: name.trim(),
-      targetAmount: round2(Number(target)),
-      targetDate: targetDate || undefined,
-      color: PALETTE[colorIndex % PALETTE.length],
-      createdAt: Date.now(),
-    })
+    const fields = { name: name.trim(), targetAmount: round2(Number(target)), targetDate: targetDate || undefined }
+    if (initial?.id != null) {
+      const before = initial
+      await db.goals.update(initial.id, fields)
+      toast(t('toast_updated'), { undo: () => db.goals.put(before) })
+    } else {
+      await db.goals.add({ ...fields, color: PALETTE[colorIndex % PALETTE.length], createdAt: Date.now() })
+    }
     onDone()
   }
 
   return (
-    <Card className="mb-3">
+    <Card className={initial ? '' : 'mb-3'}>
       <form onSubmit={create} className="space-y-4">
         <Field label={t('goal_name')}>
           <input className={inputCls} placeholder={t('goal_namePh')} value={name} onChange={(e) => setName(e.target.value)} />
@@ -95,7 +99,7 @@ function NewGoal({ colorIndex, onDone }: { colorIndex: number; onDone: () => voi
             {t('goal_cancel')}
           </button>
           <button type="submit" className={`${btnPrimary} flex-1`} disabled={!valid}>
-            {t('goal_create')}
+            {initial ? t('form_save') : t('goal_create')}
           </button>
         </div>
       </form>
@@ -108,6 +112,7 @@ function GoalCard({ goal, contributions }: { goal: Goal; contributions: GoalCont
   const toast = useToast()
   const [mode, setMode] = useState<'deposit' | 'withdraw'>('deposit')
   const [amount, setAmount] = useState('')
+  const [editing, setEditing] = useState(false)
   const p = goalProgress(goal, contributions)
   const sorted = [...contributions].sort((a, b) => b.date.localeCompare(a.date) || (b.id ?? 0) - (a.id ?? 0))
   const pct = Math.min(100, Math.round(p.ratio * 100))
@@ -123,6 +128,8 @@ function GoalCard({ goal, contributions }: { goal: Goal; contributions: GoalCont
     })
   }
 
+  if (editing) return <NewGoal initial={goal} onDone={() => setEditing(false)} />
+
   return (
     <Card>
       <div className="mb-3 flex items-start justify-between gap-2">
@@ -133,6 +140,9 @@ function GoalCard({ goal, contributions }: { goal: Goal; contributions: GoalCont
           </p>
         </div>
         <span className="tabular text-title font-bold">{pct}%</span>
+        <IconButton label={t('goal_edit')} onClick={() => setEditing(true)} className="-mt-2 -mr-2">
+          <Pencil size={18} />
+        </IconButton>
       </div>
       <ProgressBar value={p.ratio} color={catColor(goal.color)} label={`${goal.name} ${pct}%`} />
       <div className="mt-2 space-y-0.5 text-caption text-ink-2">
