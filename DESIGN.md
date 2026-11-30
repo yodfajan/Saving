@@ -2,18 +2,18 @@
 name: Saving
 description: A family money book for income, spending, transfers and slips, read on the phone in any light.
 colors:
-  tamarind: "oklch(0.46 0.115 50)"
+  tamarind: "oklch(0.55 0.105 52)"
   tamarind-wash: "oklch(0.945 0.03 65)"
-  passbook-paper: "oklch(0.972 0.007 80)"
+  passbook-paper: "oklch(0.988 0.004 80)"
   page-white: "oklch(0.993 0.004 80)"
   rice-husk: "oklch(0.94 0.009 80)"
-  ledger-ink: "oklch(0.23 0.012 60)"
+  ledger-ink: "oklch(0.27 0.01 60)"
   faded-ink: "oklch(0.4 0.012 60)"
   pencil-grey: "oklch(0.5 0.012 60)"
   ruled-line: "oklch(0.885 0.01 80)"
   field-edge: "oklch(0.64 0.012 70)"
-  income-blue: "oklch(0.55 0.15 255)"
-  spent-charcoal: "oklch(0.42 0.02 60)"
+  income-blue: "oklch(0.6 0.13 255)"
+  spent-charcoal: "oklch(0.62 0.02 60)"
   gain-green: "oklch(0.47 0.12 150)"
   loss-red: "oklch(0.5 0.17 27)"
   check-wash: "oklch(0.95 0.055 95)"
@@ -158,21 +158,21 @@ The system explicitly rejects what PRODUCT.md names: the **generic AI template**
 A restrained, warm palette: tinted paper and ink neutrals, a single Tamarind accent, and a small reserved set of data and state colours.
 
 ### Primary
-- **Tamarind** (oklch(0.46 0.115 50)): the colour of ripe tamarind pulp. Used only for the primary button on a screen, the round Add button in the nav, the selected tab, chip or account, links, focus rings and the "kept" part of the spend bar. White text on it reaches 7.1:1. In the dark theme it becomes **Tamarind at Night** (oklch(0.76 0.12 65)) with dark text.
+- **Tamarind** (oklch(0.55 0.105 52)): the colour of ripe tamarind pulp. Used only for the primary button on a screen, the round Add button in the nav, the selected tab, chip or account, links, focus rings and the "kept" part of the spend bar. White text on it reaches 5.0:1. In the dark theme it becomes **Tamarind at Night** (oklch(0.76 0.12 65)) with dark text.
 - **Tamarind Wash** (oklch(0.945 0.03 65)): the soft fill behind a selected chip or the Scan pill. Tamarind text on it still reaches 6.3:1.
 
 ### Neutral
-- **Passbook Paper** (oklch(0.972 0.007 80)): the page background. Warm, never pure white.
+- **Passbook Paper** (oklch(0.988 0.004 80)): the page background. Warm, never pure white.
 - **Page White** (oklch(0.993 0.004 80)): raised surfaces such as list panels, inputs and the nav bar.
 - **Rice Husk** (oklch(0.94 0.009 80)): the second neutral layer: segmented-control tracks, empty progress tracks, hover fills.
-- **Ledger Ink** (oklch(0.23 0.012 60)): primary text and money figures (15.6:1 on paper).
+- **Ledger Ink** (oklch(0.27 0.01 60)): primary text and money figures (14.6:1 on paper).
 - **Faded Ink** (oklch(0.4 0.012 60)): labels, secondary text, inactive nav items (8.5:1).
 - **Pencil Grey** (oklch(0.5 0.012 60)): captions, hints, timestamps (5.5:1). The lightest text colour allowed.
 - **Ruled Line** (oklch(0.885 0.01 80)): hairline dividers between rows and around panels. Decorative only.
 - **Field Edge** (oklch(0.64 0.012 70)): the 1px border of inputs and secondary buttons, kept at 3:1 so a field is findable in sunlight.
 
 ### Data and state
-- **Income Blue** (oklch(0.55 0.15 255)) and **Spent Charcoal** (oklch(0.42 0.02 60)): the two chart series. Expense is a quiet charcoal on purpose; spending is information, not alarm.
+- **Income Blue** (oklch(0.6 0.13 255)) and **Spent Charcoal** (oklch(0.62 0.02 60)): the two chart series. Expense is a quiet charcoal on purpose; spending is information, not alarm.
 - **Gain Green** (oklch(0.47 0.12 150)) and **Loss Red** (oklch(0.5 0.17 27)): positive amounts and negative balances, always paired with a + or - sign and never used alone.
 - **Check Wash** (oklch(0.95 0.055 95)) with **Check Edge** (oklch(0.6 0.13 75)): the "please check, read by OCR" state on a field, plus warning notes.
 - **Category palette**: eight fixed hues for category and account identity (blue, orange, aqua, yellow, magenta, green, violet, red), defined as theme-aware CSS variables (`--cat-1` to `--cat-8`) with separate dark-mode steps. They tint 40px icon badges and progress bars; they are never text colours.
@@ -259,7 +259,7 @@ A Ledger Ink pill (12px radius, 48px tall) above the nav with a check icon, a sh
 ## 6. Do's and Don'ts
 
 ### Do:
-- **Do** keep one Tamarind (oklch(0.46 0.115 50)) primary button per screen; everything else is secondary, text link or icon button.
+- **Do** keep one Tamarind (oklch(0.55 0.105 52)) primary button per screen; everything else is secondary, text link or icon button.
 - **Do** make the most important number the largest text (Display, 2.25rem, tabular figures).
 - **Do** keep every tap target at least 44px and every field and primary button at 48px.
 - **Do** pair every colour meaning with a sign, icon or word: "-฿450.00", an arrow plus "up 12%", a warning icon plus "over budget".

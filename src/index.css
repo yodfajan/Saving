@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * "Family ledger" palette: warm paper neutrals, deep ink, one tamarind accent.
+ * "Family ledger" palette: light warm paper neutrals, soft ink, one tamarind accent.
  * Accent is reserved for primary actions, current selection and progress.
  * All text pairs are WCAG AA (muted >= 5:1), field borders and chart marks >= 3:1.
  */
@@ -42,25 +42,28 @@
 
 :root {
   color-scheme: light;
-  --page: oklch(0.972 0.007 80);
-  --surface: oklch(0.993 0.004 80);
-  --surface-2: oklch(0.94 0.009 80);
-  --ink: oklch(0.23 0.012 60);
-  --ink-2: oklch(0.4 0.012 60);
-  --muted: oklch(0.5 0.012 60);
-  --line: oklch(0.885 0.01 80);
+  /* Light, airy paper: near-white page, softer ink and a lighter tamarind.
+     Contrast checked: ink 14.6:1, ink-2 7.2:1, muted >= 4.7:1, white on brand 5.0:1,
+     chart marks >= 3.6:1, field borders 3:1. */
+  --page: oklch(0.988 0.004 80);
+  --surface: oklch(0.998 0.002 80);
+  --surface-2: oklch(0.965 0.006 80);
+  --ink: oklch(0.27 0.01 60);
+  --ink-2: oklch(0.45 0.01 60);
+  --muted: oklch(0.53 0.01 60);
+  --line: oklch(0.92 0.008 80);
   --field-line: oklch(0.64 0.012 70);
-  --brand: oklch(0.46 0.115 50);
-  --brand-ink: oklch(0.985 0.008 80);
-  --brand-soft: oklch(0.945 0.03 65);
-  --income: oklch(0.55 0.15 255);
-  --expense: oklch(0.42 0.02 60);
-  --good: oklch(0.47 0.12 150);
-  --bad: oklch(0.5 0.17 27);
-  --warn-soft: oklch(0.95 0.055 95);
-  --warn-line: oklch(0.6 0.13 75);
-  --grid: oklch(0.9 0.008 80);
-  --axis: oklch(0.75 0.012 70);
+  --brand: oklch(0.55 0.105 52);
+  --brand-ink: oklch(0.998 0.004 80);
+  --brand-soft: oklch(0.965 0.025 65);
+  --income: oklch(0.6 0.13 255);
+  --expense: oklch(0.62 0.02 60);
+  --good: oklch(0.52 0.11 150);
+  --bad: oklch(0.55 0.16 27);
+  --warn-soft: oklch(0.965 0.045 95);
+  --warn-line: oklch(0.66 0.12 75);
+  --grid: oklch(0.935 0.006 80);
+  --axis: oklch(0.8 0.01 70);
   /* Categorical palette, fixed order (validated for colour blindness on adjacent pairs) */
   --cat-1: #2a78d6;
   --cat-2: #eb6834;
