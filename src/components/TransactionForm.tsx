@@ -6,6 +6,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { categoryName, round2, todayISO } from '../lib/format'
 import { useObjectUrl } from '../lib/useObjectUrl'
 import { useAccounts } from '../lib/useAccounts'
+import { useAccountsEnabled } from '../lib/features'
 import AccountSelect from './AccountSelect'
 import { CategoryIcon, catColor, tint } from './icons'
 import { syncRecurringFromRecord } from '../lib/recurring'
@@ -34,6 +35,7 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
   const [ownType, setType] = useState<TxType>(initial?.type ?? 'expense')
   const type = controlledType ?? ownType
   const { accounts, balances, byId } = useAccounts()
+  const accountsOn = useAccountsEnabled()
   const [accountId, setAccountId] = useState<number | undefined>(initial?.accountId)
   const [amount, setAmount] = useState(initial?.amount != null ? initial.amount.toFixed(2) : '')
   const [categoryId, setCategoryId] = useState<number | undefined>(initial?.categoryId)
@@ -209,7 +211,7 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
         {errors.category && <Err>{errors.category}</Err>}
       </div>
 
-      {accounts.length > 1 && (
+      {accountsOn && accounts.length > 1 && (
         <AccountSelect
           label={t('acc_account')}
           accounts={accounts}

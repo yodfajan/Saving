@@ -229,7 +229,7 @@ Quiet and sturdy: large, solid, easy to hit, never flashy. Every control is depe
 
 ### Chips
 - **Category chip:** 64px tall tile with a 32px tinted icon circle above a caption, Ruled Line border on Page White. Selected: Tamarind border on Tamarind Wash, label in Ledger Ink at 600.
-- **Account chip:** horizontal swipe row of chips showing a line icon, the account name and its balance. Selected: Tamarind border on Tamarind Wash. No visible scrollbar; the cut-off chip at the edge signals more.
+- **Account chip (only with the optional accounts setting):** horizontal swipe row of chips showing a line icon, the account name and its balance. Selected: Tamarind border on Tamarind Wash. No visible scrollbar; the cut-off chip at the edge signals more.
 - **Status badge:** pill on Check Wash ("Already saved", "Maybe a duplicate", "Check type") with a warning icon.
 
 ### Cards / Containers
@@ -246,7 +246,7 @@ Quiet and sturdy: large, solid, easy to hit, never flashy. Every control is depe
 - **Error:** Loss Red caption under the field, announced with role alert; the field keeps its value.
 
 ### Navigation
-- **Bottom bar:** Page White with a Ruled Line top border, five items (Home, Analysis, Add, Records, Accounts). Each item is 56px tall with a 22px line icon above a 12px caption. Inactive is Faded Ink; active is Tamarind at 600 weight. Add is a 48px Tamarind circle that rises 16px above the bar edge.
+- **Bottom bar:** Page White with a Ruled Line top border, five items (Home, Analysis, Add, Records, Goals; Accounts replaces Goals only when the optional accounts setting is on). Each item is 56px tall with a 22px line icon above a 12px caption. Inactive is Faded Ink; active is Tamarind at 600 weight. Add is a 48px Tamarind circle that rises 16px above the bar edge.
 - **Sub-pages:** a 44px back chevron before the Headline title. The installed app has no browser back, so every sub-page carries one.
 - **Segmented control:** Rice Husk track, 44px options, selected option on Page White with the small shadow; behaves as a radio group with arrow keys.
 

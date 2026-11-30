@@ -3,8 +3,11 @@ import type { Transaction } from '../db/db'
 import {
   biggestExpenses,
   buildInsights,
+  categoryByMonth,
   categoryTotals,
+  cumulativeSpend,
   dailyExpense,
+  dailyIncomeExpense,
   elapsedDays,
   inPeriod,
   pctChange,
@@ -42,6 +45,43 @@ describe('periods', () => {
     expect(elapsedDays(periodFor('2026-02', 1), '2026-11-05')).toHaveLength(28)
     expect(pctChange(150, 100)).toBe(0.5)
     expect(pctChange(150, 0)).toBeNull()
+  })
+})
+
+describe('chart series', () => {
+  const txs = [
+    tx('expense', 100, '2026-10-01', FOOD),
+    tx('expense', 50, '2026-10-31', FOOD),
+    tx('expense', 30, '2026-11-01', FOOD),
+    tx('income', 1000, '2026-11-02', SALARY),
+    tx('expense', 20, '2026-11-03', TRAVEL),
+    tx('expense', 70, '2026-11-10', FOOD),
+  ]
+
+  it('gives income and expense for each day so far', () => {
+    const d = dailyIncomeExpense(txs, '2026-11', '2026-11-03')
+    expect(d).toEqual([
+      { date: '2026-11-01', income: 0, expense: 30 },
+      { date: '2026-11-02', income: 1000, expense: 0 },
+      { date: '2026-11-03', income: 0, expense: 20 },
+    ])
+  })
+
+  it('runs spending totals for this month (to today) against last month', () => {
+    const c = cumulativeSpend(txs, '2026-11', '2026-10', '2026-11-03')
+    expect(c).toHaveLength(31)
+    expect(c[0]).toEqual({ day: 1, current: 30, previous: 100 })
+    expect(c[2]).toEqual({ day: 3, current: 50, previous: 100 })
+    expect(c[3].current).toBeNull() // future days are empty
+    expect(c[29]).toEqual({ day: 30, current: null, previous: 100 })
+    expect(c[30]).toEqual({ day: 31, current: null, previous: 150 })
+  })
+
+  it('totals one category per month', () => {
+    expect(categoryByMonth(txs, FOOD, ['2026-10', '2026-11'])).toEqual([
+      { month: '2026-10', total: 150 },
+      { month: '2026-11', total: 100 },
+    ])
   })
 })
 

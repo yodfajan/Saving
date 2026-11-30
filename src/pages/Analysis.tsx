@@ -1,18 +1,20 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
 import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronDown, Lightbulb, PiggyBank, Receipt, ScanLine, TrendingDown, TrendingUp } from 'lucide-react'
-import { SimpleBarChart, TrendChart } from '../components/Charts'
+import { CumulativeChart, DailyChart, SimpleBarChart, TrendChart } from '../components/Charts'
 import TransactionRow from '../components/TransactionRow'
-import { Card, MonthPicker, Page, SectionTitle, Segmented, btnPrimary, btnSecondary } from '../components/ui'
+import { MonthPicker, Page, SectionTitle, Segmented, btnPrimary, btnSecondary } from '../components/ui'
 import { db, type Category } from '../db/db'
 import { CategoryIcon, catColor } from '../components/icons'
 import { useI18n, type Lang } from '../i18n/I18nProvider'
 import {
   biggestExpenses,
   buildInsights,
+  categoryByMonth,
   categoryTotals,
-  dailyExpense,
+  cumulativeSpend,
+  dailyIncomeExpense,
   elapsedDays,
   inPeriod,
   pctChange,
@@ -23,8 +25,8 @@ import {
   type CategoryTotal,
   type Insight,
 } from '../lib/analysis'
-import { categoryName, formatTHB, parseISODate, todayISO } from '../lib/format'
-import { monthlySeries, summarize } from '../lib/summary'
+import { categoryName, formatMonth, formatTHB, todayISO } from '../lib/format'
+import { addMonths, monthlySeries, summarize } from '../lib/summary'
 
 type Span = '1' | '3' | '6' | '12'
 
@@ -39,26 +41,30 @@ export default function Analysis() {
   const [endMonth, setEndMonth] = useState(todayISO().slice(0, 7))
   const [span, setSpan] = useState<Span>('1')
   const [moreOpen, setMoreOpen] = useState(false)
+  const [openCat, setOpenCat] = useState<number | null>(null)
   const moreId = useId()
   const period = useMemo(() => periodFor(endMonth, Number(span)), [endMonth, span])
   const prev = useMemo(() => previousPeriod(period), [period])
+  const year = useMemo(() => periodFor(endMonth, 12), [endMonth])
+  const from = prev.start < year.start ? prev.start : year.start
 
-  const all = useLiveQuery(
-    () => db.transactions.where('date').between(prev.start, period.end, true, true).toArray(),
-    [prev.start, period.end],
-  )
+  const all = useLiveQuery(() => db.transactions.where('date').between(from, period.end, true, true).toArray(), [from, period.end])
   const categories = useLiveQuery(() => db.categories.toArray(), [])
   const catMap = useMemo(() => new Map((categories ?? []).map((c) => [c.id!, c])), [categories])
 
   const a = useMemo(() => {
-    const txs = (all ?? []).filter((x) => inPeriod(x, period))
-    const prevTxs = (all ?? []).filter((x) => inPeriod(x, prev))
+    const list = all ?? []
+    const txs = list.filter((x) => inPeriod(x, period))
+    const prevTxs = list.filter((x) => inPeriod(x, prev))
     const cur = summarize(txs)
     const before = summarize(prevTxs)
     const days = elapsedDays(period)
     const prevDays = elapsedDays(prev)
     const expenseCats = categoryTotals(txs, prevTxs, 'expense')
     const weekdays = weekdayAverages(txs, period)
+    const daily = dailyIncomeExpense(list, endMonth)
+    const running = cumulativeSpend(list, endMonth, addMonths(endMonth, -1))
+    const lastRow = [...running].reverse().find((r) => r.current != null)
     return {
       txs,
       cur,
@@ -68,8 +74,11 @@ export default function Analysis() {
       expenseCats,
       incomeCats: categoryTotals(txs, prevTxs, 'income'),
       weekdays,
-      daily: dailyExpense(txs, period),
-      monthly: monthlySeries(txs, period.months),
+      daily,
+      monthHasData: daily.some((d) => d.income || d.expense),
+      running,
+      runningNow: lastRow,
+      year: monthlySeries(list.filter((x) => inPeriod(x, year)), year.months),
       payees: topPayees(txs),
       biggest: biggestExpenses(txs),
       insights: buildInsights({
@@ -81,11 +90,32 @@ export default function Analysis() {
         feeCategoryId: categories?.find((c) => c.key === 'fee')?.id,
       }),
     }
-  }, [all, period, prev, categories])
+  }, [all, period, prev, year, endMonth, categories])
+
+  const catTrend = useMemo(
+    () => (openCat == null ? [] : categoryByMonth(all ?? [], openCat, year.months)),
+    [all, openCat, year.months],
+  )
 
   const empty = all !== undefined && a.txs.length === 0
   const hasPrev = a.before.income + a.before.expense > 0
   const maxWeekday = a.weekdays.reduce((m, w, i) => (w.avg > a.weekdays[m].avg ? i : m), 0)
+  const monthLabel = formatMonth(endMonth, lang)
+  const runningLabels: [string, string] = [formatMonth(endMonth, lang, 'short'), formatMonth(addMonths(endMonth, -1), lang, 'short')]
+  const yearHasData = a.year.some((m) => m.income || m.expense)
+
+  const renderTrend = (c: Category | undefined) => (
+    <div className="mt-2 rounded-xl bg-surface-2 px-3 pb-2 pt-1">
+      <p className="pt-2 text-caption text-ink-2">{t('an_catTrend', { cat: categoryName(c, lang) })}</p>
+      <SimpleBarChart
+        height={130}
+        color={catColor(c?.color)}
+        highlight={catTrend.length - 1}
+        columns={[t('month'), categoryName(c, lang)]}
+        data={catTrend.map((m) => ({ label: formatMonth(m.month, lang, 'short'), tooltipLabel: formatMonth(m.month, lang), value: m.total }))}
+      />
+    </div>
+  )
 
   return (
     <Page title={t('an_title')} action={<MonthPicker month={endMonth} onChange={setEndMonth} />}>
@@ -104,7 +134,7 @@ export default function Analysis() {
       </div>
 
       {/* Ledger-style summary: one headline figure, the rest as aligned rows */}
-      <section className="mb-6" aria-label={t('an_summary')}>
+      <section className="mb-8" aria-label={t('an_summary')}>
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-label text-ink-2">{t('net')}</p>
@@ -116,7 +146,7 @@ export default function Analysis() {
             </div>
           )}
         </div>
-        <dl className="mt-3 divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+        <dl className="mt-3 divide-y divide-line border-y border-line">
           <LedgerRow
             label={t('income')}
             value={formatTHB(a.cur.income, lang)}
@@ -148,7 +178,7 @@ export default function Analysis() {
         <p className="mt-2 text-caption text-muted">{hasPrev ? t('an_vsPrev') : t('an_noCompareLong')}</p>
       </section>
 
-      {empty && (
+      {empty && !yearHasData && (
         <div className="rounded-2xl border border-dashed border-field p-6 text-center">
           <p className="mb-4 text-body text-ink-2">{t('an_empty')}</p>
           <Link to="/scan" className={btnPrimary}>
@@ -157,52 +187,67 @@ export default function Analysis() {
         </div>
       )}
 
-      {!empty && all && (
-        <div className="space-y-3">
+      {all && (!empty || yearHasData) && (
+        <div className="space-y-8">
           {a.insights.length > 0 && (
-            <Card>
-              <SectionTitle>{t('an_insights')}</SectionTitle>
+            <Section title={t('an_insights')}>
               <ul className="space-y-2 text-label">
                 {a.insights.map((ins, i) => (
                   <InsightRow key={i} insight={ins} catMap={catMap} />
                 ))}
               </ul>
-            </Card>
+            </Section>
+          )}
+
+          {a.monthHasData && (
+            <Section title={t('an_dayByDay', { month: monthLabel })} note={t('an_dayByDayHint')}>
+              <DailyChart data={a.daily} />
+              <h3 className="mt-5 text-label font-semibold text-ink">{t('an_spentSoFar')}</h3>
+              {a.runningNow && (
+                <p className="mt-1 text-caption text-ink-2">
+                  {t(a.running.some((r) => (r.previous ?? 0) > 0) ? 'an_soFar' : 'an_soFarOnly', {
+                    n: a.runningNow.day,
+                    a: formatTHB(a.runningNow.current ?? 0, lang),
+                    b: formatTHB(a.runningNow.previous ?? 0, lang),
+                  })}
+                </p>
+              )}
+              <CumulativeChart data={a.running} labels={runningLabels} />
+            </Section>
           )}
 
           {a.expenseCats.length > 0 && (
-            <Card>
-              <SectionTitle>{t('an_byCategory')}</SectionTitle>
-              <CategoryBars rows={a.expenseCats} catMap={catMap} total={a.cur.expense} upIsGood={false} />
-            </Card>
+            <Section title={t('an_byCategory')} note={t('an_tapCategory')}>
+              <CategoryBars
+                rows={a.expenseCats}
+                catMap={catMap}
+                total={a.cur.expense}
+                upIsGood={false}
+                open={openCat}
+                onToggle={(id) => setOpenCat((v) => (v === id ? null : id))}
+                renderTrend={renderTrend}
+              />
+            </Section>
           )}
 
-          <Card>
-            {span === '1' ? (
-              <>
-                <SectionTitle>{t('an_daily')}</SectionTitle>
-                <SimpleBarChart
-                  columns={[t('form_date'), t('expense')]}
-                  data={a.daily.map((d) => ({
-                    label: String(parseISODate(d.date).getDate()),
-                    tooltipLabel: new Intl.DateTimeFormat(locale(lang), { weekday: 'short', day: 'numeric', month: 'short' }).format(parseISODate(d.date)),
-                    value: d.total,
-                  }))}
-                />
-              </>
-            ) : (
-              <>
-                <SectionTitle>{t('an_monthly')}</SectionTitle>
-                <TrendChart data={a.monthly} />
-              </>
-            )}
-          </Card>
+          {yearHasData && (
+            <Section title={t('an_year')}>
+              <TrendChart data={a.year} saved />
+            </Section>
+          )}
 
           {a.incomeCats.length > 0 && (
-            <Card>
-              <SectionTitle>{t('an_incomeSources')}</SectionTitle>
-              <CategoryBars rows={a.incomeCats} catMap={catMap} total={a.cur.income} upIsGood />
-            </Card>
+            <Section title={t('an_incomeSources')}>
+              <CategoryBars
+                rows={a.incomeCats}
+                catMap={catMap}
+                total={a.cur.income}
+                upIsGood
+                open={openCat}
+                onToggle={(id) => setOpenCat((v) => (v === id ? null : id))}
+                renderTrend={renderTrend}
+              />
+            </Section>
           )}
 
           {/* Less-used detail stays one tap away instead of lengthening the page. */}
@@ -219,53 +264,61 @@ export default function Analysis() {
             </button>
           )}
 
-          <div id={moreId} hidden={!moreOpen} className="space-y-3">
-          {a.cur.expense > 0 && (
-            <Card>
-              <SectionTitle>{t('an_weekday')}</SectionTitle>
-              <SimpleBarChart
-                columns={[t('an_weekdayCol'), t('an_avgCol')]}
-                height={140}
-                highlight={maxWeekday}
-                data={a.weekdays.map((w) => ({
-                  label: weekdayName(w.weekday, lang, 'short'),
-                  tooltipLabel: weekdayName(w.weekday, lang, 'long'),
-                  value: w.avg,
-                }))}
-              />
-            </Card>
-          )}
+          <div id={moreId} hidden={!moreOpen} className="space-y-8">
+            {a.cur.expense > 0 && (
+              <Section title={t('an_weekday')}>
+                <SimpleBarChart
+                  columns={[t('an_weekdayCol'), t('an_avgCol')]}
+                  height={140}
+                  highlight={maxWeekday}
+                  data={a.weekdays.map((w) => ({
+                    label: weekdayName(w.weekday, lang, 'short'),
+                    tooltipLabel: weekdayName(w.weekday, lang, 'long'),
+                    value: w.avg,
+                  }))}
+                />
+              </Section>
+            )}
 
-          {a.payees.length > 0 && (
-            <Card>
-              <SectionTitle>{t('an_payees')}</SectionTitle>
-              <ol className="divide-y divide-line text-label">
-                {a.payees.map((p, i) => (
-                  <li key={p.name} className="flex items-center gap-3 py-2">
-                    <span className="tabular w-5 text-muted">{i + 1}</span>
-                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    <span className="text-caption text-muted">{t('an_times', { n: p.count })}</span>
-                    <span className="tabular font-semibold">{formatTHB(p.total, lang)}</span>
-                  </li>
-                ))}
-              </ol>
-            </Card>
-          )}
+            {a.payees.length > 0 && (
+              <Section title={t('an_payees')}>
+                <ol className="divide-y divide-line text-label">
+                  {a.payees.map((p, i) => (
+                    <li key={p.name} className="flex items-center gap-3 py-2">
+                      <span className="tabular w-5 text-muted">{i + 1}</span>
+                      <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                      <span className="text-caption text-muted">{t('an_times', { n: p.count })}</span>
+                      <span className="tabular font-semibold">{formatTHB(p.total, lang)}</span>
+                    </li>
+                  ))}
+                </ol>
+              </Section>
+            )}
 
-          {a.biggest.length > 0 && (
-            <Card>
-              <SectionTitle>{t('an_biggest')}</SectionTitle>
-              <div className="divide-y divide-line">
-                {a.biggest.map((x) => (
-                  <TransactionRow key={x.id} tx={x} category={catMap.get(x.categoryId)} />
-                ))}
-              </div>
-            </Card>
-          )}
+            {a.biggest.length > 0 && (
+              <Section title={t('an_biggest')}>
+                <div className="divide-y divide-line">
+                  {a.biggest.map((x) => (
+                    <TransactionRow key={x.id} tx={x} category={catMap.get(x.categoryId)} />
+                  ))}
+                </div>
+              </Section>
+            )}
           </div>
         </div>
       )}
     </Page>
+  )
+}
+
+/** A plain section under a hairline rule: the quiet, ledger-like alternative to a card. */
+function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+  return (
+    <section className="border-t border-line pt-2">
+      <SectionTitle>{title}</SectionTitle>
+      {note && <p className="-mt-2 mb-2 text-caption text-muted">{note}</p>}
+      {children}
+    </section>
   )
 }
 
@@ -298,41 +351,59 @@ function LedgerRow({ label, value, delta }: { label: string; value: string; delt
   )
 }
 
+/** Horizontal bars with amount and share. Tapping a row opens that category's last 12 months. */
 function CategoryBars({
   rows,
   catMap,
   total,
   upIsGood,
+  open,
+  onToggle,
+  renderTrend,
 }: {
   rows: CategoryTotal[]
   catMap: Map<number, Category>
   total: number
   upIsGood: boolean
+  open: number | null
+  onToggle: (id: number) => void
+  renderTrend: (c: Category | undefined) => ReactNode
 }) {
   const { t, lang } = useI18n()
   const max = rows[0]?.total || 1
   return (
-    <ul className="space-y-3">
+    <ul className="divide-y divide-line">
       {rows.map((r) => {
         const c = catMap.get(r.categoryId)
+        const isOpen = open === r.categoryId
         return (
-          <li key={r.categoryId} className="text-label">
-            <div className="mb-1 flex items-center gap-2">
-              <CategoryIcon icon={c?.icon} size={17} className="text-ink-2" />
-              <span className="min-w-0 flex-1 truncate">{categoryName(c, lang)}</span>
-              {r.change === null ? (
-                <span className="text-caption text-muted">{t('an_new')}</span>
-              ) : (
-                <Delta change={r.change} upIsGood={upIsGood} />
-              )}
-              <span className="tabular w-24 text-right font-semibold">{formatTHB(r.total, lang)}</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
-                <div className="h-full rounded-full" style={{ width: `${(r.total / max) * 100}%`, background: catColor(c?.color) }} />
-              </div>
-              <span className="tabular w-9 text-right text-caption text-muted">{total ? pct(r.total / total) : '-'}</span>
-            </div>
+          <li key={r.categoryId} className="py-1">
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => onToggle(r.categoryId)}
+              className="block w-full rounded-lg py-2 text-left text-label"
+            >
+              <span className="mb-1.5 flex items-center gap-2">
+                <CategoryIcon icon={c?.icon} size={17} className="text-ink-2" />
+                <span className="min-w-0 flex-1 truncate">{categoryName(c, lang)}</span>
+                {r.change === null ? (
+                  <span className="text-caption text-muted">{t('an_new')}</span>
+                ) : (
+                  <Delta change={r.change} upIsGood={upIsGood} />
+                )}
+                <span className="tabular w-24 text-right font-semibold">{formatTHB(r.total, lang)}</span>
+                <ChevronDown size={16} className={`shrink-0 text-muted transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`} aria-hidden />
+              </span>
+              <span className="flex items-center gap-2">
+                <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
+                  <span className="block h-full rounded-full" style={{ width: `${(r.total / max) * 100}%`, background: catColor(c?.color) }} />
+                </span>
+                <span className="tabular w-9 text-right text-caption text-muted">{total ? pct(r.total / total) : '-'}</span>
+                <span className="w-4" aria-hidden />
+              </span>
+            </button>
+            {isOpen && renderTrend(c)}
           </li>
         )
       })}

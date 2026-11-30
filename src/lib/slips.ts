@@ -5,7 +5,7 @@
  */
 import type { Account, Category, TxType } from '../db/db'
 import { parseReceipt } from '../ocr/parseReceipt'
-import { BANKS, parseSlip, type SlipParty } from '../ocr/parseSlip'
+import { BANKS, parseSlip, type ParsedSlip, type SlipParty } from '../ocr/parseSlip'
 
 export type DraftMode = TxType | 'transfer'
 
@@ -89,7 +89,11 @@ export function buildDraft(text: string, ctx: ClassifyContext): Draft {
       sure: { mode: true, amount: r.confidence.amount === 'high', date: r.confidence.date === 'high' },
     }
   }
+  return draftFromSlip(slip, text, ctx)
+}
 
+/** Classify an already-read slip (from on-device OCR or from AI) as expense, income or own transfer. */
+export function draftFromSlip(slip: ParsedSlip, text: string, ctx: ClassifyContext): Draft {
   const { accounts, ownerNames } = ctx
   const isOwner = (p?: SlipParty) => ownerNames.some((n) => nameMatches(p?.name, n))
   const from = bestAccount(slip.from, accounts)
@@ -100,18 +104,22 @@ export function buildDraft(text: string, ctx: ClassifyContext): Draft {
   // Sender: my name, my slip digits, or (if the sender is not clearly someone else) my bank.
   const senderIsOther = ownerNames.length > 0 && !!slip.from?.name && !fromOwner
   const fromMine = fromOwner || from.score >= 3 || (!toOwner && !senderIsOther && from.score >= 1)
-  // A top-up into my e-wallet is almost always paid from one of my own accounts.
-  const topUpMine = slip.topUp && to.account?.kind === 'ewallet' && !senderIsOther
-  // Receiver: my name or slip digits; for a top-up, my e-wallet is enough.
+  // A top-up into an e-wallet is almost always paid from one of my own accounts.
+  // Works without any accounts set up: the slip's receiver bank tells us it is a wallet.
+  const toWallet = !!BANKS.find((b) => b.name === slip.to?.bank)?.wallet
+  const topUpMine = slip.topUp && !senderIsOther && (to.account?.kind === 'ewallet' || toWallet)
+  // My name on both sides: money moved between my own accounts.
+  const ownByName = fromOwner && toOwner
+  // Receiver: my name or slip digits; for a top-up, the e-wallet is enough.
   let toMine = toOwner || to.score >= 3 || topUpMine
-  if (fromMine && toMine && from.account && from.account.id === to.account?.id) toMine = false
+  if (!ownByName && fromMine && toMine && from.account && from.account.id === to.account?.id) toMine = false
 
   const mode: DraftMode = (fromMine || topUpMine) && toMine ? 'transfer' : toMine ? 'income' : 'expense'
   const strongFrom = fromOwner || from.score >= 3
   const strongTo = toOwner || to.score >= 3 || topUpMine
   const sureMode =
     mode === 'transfer'
-      ? !!from.account && !!to.account && from.account.id !== to.account.id && (strongFrom || strongTo)
+      ? ownByName || (topUpMine && strongFrom) || (!!from.account && !!to.account && from.account.id !== to.account.id && (strongFrom || strongTo))
       : mode === 'income'
         ? strongTo
         : strongFrom

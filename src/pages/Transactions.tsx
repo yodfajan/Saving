@@ -10,6 +10,7 @@ import { useI18n } from '../i18n/I18nProvider'
 import { categoryName, formatDayHeader, formatTHB, todayISO } from '../lib/format'
 import { summarize } from '../lib/summary'
 import { useAccounts } from '../lib/useAccounts'
+import { useAccountsEnabled } from '../lib/features'
 
 export default function Transactions() {
   const { t, lang } = useI18n()
@@ -30,6 +31,7 @@ export default function Transactions() {
   const categories = useLiveQuery(() => db.categories.toArray(), [])
   const catMap = useMemo(() => new Map((categories ?? []).map((c) => [c.id!, c])), [categories])
   const { accounts, byId: accById } = useAccounts()
+  const accountsOn = useAccountsEnabled()
 
   // Transfers move money between own accounts: listed on request, never in the totals.
   const transferGroups = useMemo(() => {
@@ -104,7 +106,7 @@ export default function Transactions() {
             <option value="all">{t('all')}</option>
             <option value="income">{t('income')}</option>
             <option value="expense">{t('expense')}</option>
-            <option value="transfer">{t('transfer_tab')}</option>
+            {accountsOn && <option value="transfer">{t('transfer_tab')}</option>}
           </select>
           <select
             className={`${inputCls} disabled:opacity-50`}
@@ -173,7 +175,7 @@ export default function Transactions() {
                     key={x.id}
                     tx={x}
                     category={catMap.get(x.categoryId)}
-                    account={accounts.length > 1 ? accById.get(x.accountId!) : undefined}
+                    account={accountsOn && accounts.length > 1 ? accById.get(x.accountId!) : undefined}
                   />
                 ))}
               </div>

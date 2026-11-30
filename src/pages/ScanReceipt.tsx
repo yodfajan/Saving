@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { AlertTriangle, Camera, Download, ImageUp, Loader2, Share2, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Camera, Download, ImageUp, Loader2, Share2, ShieldCheck, Sparkles } from 'lucide-react'
 import BatchScan from '../components/BatchScan'
+import { useToast } from '../components/Toast'
+import { useAiEnabled } from '../lib/aiKey'
 import { Page, ProgressBar, btnPrimary, btnSecondary, linkCls } from '../components/ui'
 import { db } from '../db/db'
 import { useI18n } from '../i18n/I18nProvider'
 import { analyzeImage } from '../ocr/analyze'
-import { draftToScanState, findDuplicate, loadClassifyContext, savedRefPath, type Duplicate } from '../lib/slipStore'
+import { draftToScanState, feeOnlyDraft, findDuplicate, loadClassifyContext, savedRefPath, type Duplicate } from '../lib/slipStore'
+import { formatTHB } from '../lib/format'
 import { takeSharedFiles } from '../lib/shareTarget'
 import { useObjectUrl } from '../lib/useObjectUrl'
 import type { ScanPrefill } from './AddTransaction'
 
-type Phase = 'idle' | 'loading' | 'recognizing' | 'error' | 'duplicate'
+type Phase = 'idle' | 'loading' | 'recognizing' | 'error' | 'duplicate' | 'own'
 
 export default function ScanReceipt() {
-  const { t } = useI18n()
+  const { t, lang } = useI18n()
   const navigate = useNavigate()
   const cameraRef = useRef<HTMLInputElement>(null)
   const pickRef = useRef<HTMLInputElement>(null)
@@ -25,6 +28,7 @@ export default function ScanReceipt() {
   const [progress, setProgress] = useState(0)
   const [duplicate, setDuplicate] = useState<Duplicate & { ref?: string; state: ScanPrefill }>()
   const [sharedMsg, setSharedMsg] = useState<string>()
+  const [own, setOwn] = useState<{ amount?: number; fee?: ScanPrefill; asExpense: ScanPrefill }>()
   const [params, setParams] = useSearchParams()
 
   // Photos shared to the app (Android share sheet) arrive via the service worker.
@@ -42,6 +46,8 @@ export default function ScanReceipt() {
   const busy = phase === 'loading' || phase === 'recognizing'
   const ocrReady = useLiveQuery(async () => !!(await db.settings.get('ocrReady'))?.value, [])
   const isAndroid = /android/i.test(navigator.userAgent)
+  const ai = useAiEnabled()
+  const toast = useToast()
 
   const openForm = (state: ScanPrefill) => navigate(`/add?type=${state.mode}`, { state, replace: true })
 
@@ -51,11 +57,25 @@ export default function ScanReceipt() {
     setProgress(0)
     try {
       const ctx = await loadClassifyContext()
-      const { draft, stored } = await analyzeImage(image, ctx, (status, p) => {
+      if (ai) setPhase('recognizing')
+      const { draft, stored, aiError } = await analyzeImage(image, ctx, (status, p) => {
         setPhase(status)
         setProgress(p)
       })
-      const state = draftToScanState(draft, stored, ctx.ownerNames.length > 0)
+      if (aiError) toast(t(`ai_err_${aiError}`))
+      const hasOwner = ctx.ownerNames.length > 0
+      // Without accounts, money moved between my own accounts is not recorded.
+      if (!ctx.accountsEnabled && draft.mode === 'transfer') {
+        const fee = feeOnlyDraft(draft, ctx.categories.find((c) => c.key === 'fee')?.id, t('own_feeMerchant'))
+        setOwn({
+          amount: draft.amount,
+          fee: fee ? draftToScanState(fee, stored, hasOwner) : undefined,
+          asExpense: draftToScanState({ ...draft, mode: 'expense', fee: undefined }, stored, hasOwner),
+        })
+        setPhase('own')
+        return
+      }
+      const state = draftToScanState(draft, stored, hasOwner)
       const dup = await findDuplicate(draft)
       if (dup) {
         setDuplicate({ ...dup, ref: draft.slipRef, state })
@@ -113,9 +133,41 @@ export default function ScanReceipt() {
         <div className="mb-4 space-y-2" role="status" aria-live="polite">
           <p className="flex items-center gap-2 text-label font-medium">
             <Loader2 size={16} className="animate-spin" aria-hidden />
-            {phase === 'loading' ? t('scan_loading') : t('scan_reading')}
+            {phase === 'loading' ? t('scan_loading') : ai && progress === 0 ? t('ai_reading') : t('scan_reading')}
           </p>
-          <ProgressBar value={phase === 'loading' ? progress * 0.3 : 0.3 + progress * 0.7} />
+          {!(ai && progress === 0) && <ProgressBar value={phase === 'loading' ? progress * 0.3 : 0.3 + progress * 0.7} />}
+        </div>
+      )}
+
+      {phase === 'own' && own && (
+        <div className="mb-4 space-y-3" role="status">
+          <div className="rounded-xl border border-line bg-surface p-4">
+            <p className="text-body font-semibold">{t('own_title')}</p>
+            <p className="mt-1 text-label text-ink-2">
+              {t('own_body', { amount: own.amount != null ? formatTHB(own.amount, lang) : '-' })}
+            </p>
+          </div>
+          {own.fee && (
+            <button type="button" className={`${btnPrimary} w-full`} onClick={() => openForm(own.fee!)}>
+              {t('own_saveFee', { amount: formatTHB(own.fee.prefill.amount ?? 0, lang) })}
+            </button>
+          )}
+          <div className="flex gap-3">
+            <button
+              type="button"
+              className={`${btnSecondary} flex-1`}
+              onClick={() => {
+                setFile(undefined)
+                setOwn(undefined)
+                setPhase('idle')
+              }}
+            >
+              {t('scan_retake')}
+            </button>
+            <button type="button" className={`${btnSecondary} flex-1`} onClick={() => openForm(own.asExpense)}>
+              {t('own_notOwn')}
+            </button>
+          </div>
         </div>
       )}
 
@@ -165,10 +217,22 @@ export default function ScanReceipt() {
 
       {phase === 'idle' && (
         <ul className="mb-4 space-y-2 text-caption text-muted">
-          <li className="flex gap-2">
-            <ShieldCheck size={16} className="shrink-0" aria-hidden /> {t('scan_private')}
-          </li>
-          {ocrReady === false && (
+          {ai ? (
+            <li className="flex gap-2">
+              <Sparkles size={16} className="shrink-0" aria-hidden />
+              <span>
+                {t('ai_scanNote')}{' '}
+                <Link to="/settings#ai" className="font-medium text-brand underline underline-offset-4">
+                  {t('ai_settingsLink')}
+                </Link>
+              </span>
+            </li>
+          ) : (
+            <li className="flex gap-2">
+              <ShieldCheck size={16} className="shrink-0" aria-hidden /> {t('scan_private')}
+            </li>
+          )}
+          {ocrReady === false && !ai && (
             <li className="flex gap-2">
               <Download size={16} className="shrink-0" aria-hidden /> {t('scan_firstTimeShort')}
             </li>

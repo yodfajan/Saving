@@ -6,7 +6,8 @@ import { db, type TxType } from '../db/db'
 import { useI18n } from '../i18n/I18nProvider'
 import { analyzeImage } from '../ocr/analyze'
 import { categoryName, round2, todayISO } from '../lib/format'
-import { findDuplicate, loadClassifyContext, saveDraft } from '../lib/slipStore'
+import { feeOnlyDraft, findDuplicate, loadClassifyContext, saveDraft } from '../lib/slipStore'
+import { useAccountsEnabled } from '../lib/features'
 import type { Draft, DraftMode } from '../lib/slips'
 import { useAccounts } from '../lib/useAccounts'
 import { useToast } from './Toast'
@@ -20,6 +21,8 @@ interface Item {
   stored?: Blob
   /** exact: already saved; similar: same amount and date saved; batch: same photo/slip earlier in this batch */
   dup?: 'exact' | 'similar' | 'batch'
+  /** Own-money transfer (accounts off): 'skip' = not counted, 'fee' = only its fee kept as an expense */
+  own?: 'skip' | 'fee'
   include: boolean
 }
 
@@ -51,6 +54,7 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
   const { t, lang } = useI18n()
   const navigate = useNavigate()
   const { accounts } = useAccounts()
+  const accountsOn = useAccountsEnabled()
   const categories = useLiveQuery(() => db.categories.toArray(), []) ?? []
   const toast = useToast()
   const [items, setItems] = useState<Item[]>(() => files.map((file) => ({ file, url: '', status: 'waiting', include: false })))
@@ -75,16 +79,30 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
     void (async () => {
       const ctx = await loadClassifyContext()
       const seen = new Set<string>()
+      let aiWarned = false
       for (let i = 0; i < files.length; i++) {
         setItems((all) => all.map((it, k) => (k === i ? { ...it, status: 'reading' } : it)))
         try {
-          const { draft, stored } = await analyzeImage(files[i], ctx)
+          const { draft, stored, aiError } = await analyzeImage(files[i], ctx)
+          if (aiError && !aiWarned) {
+            aiWarned = true
+            toast(t(`ai_err_${aiError}`))
+          }
           const keys = [draft.imageHash && `h:${draft.imageHash}`, draft.slipRef && `r:${draft.slipRef}`].filter(Boolean) as string[]
           const inBatch = keys.some((k) => seen.has(k))
           keys.forEach((k) => seen.add(k))
           const dup: Item['dup'] = inBatch ? 'batch' : (await findDuplicate(draft))?.level
-          const d = { ...draft, date: draft.date ?? todayISO() }
-          setItems((all) => all.map((it, k) => (k === i ? { ...it, status: 'done', draft: d, stored, dup, include: !dup && isValid(d) } : it)))
+          let d: Draft = { ...draft, date: draft.date ?? todayISO() }
+          let own: Item['own']
+          // Without accounts, a transfer between my own money is not recorded; only its fee can be.
+          if (!ctx.accountsEnabled && d.mode === 'transfer') {
+            const fee = feeOnlyDraft(d, ctx.categories.find((c) => c.key === 'fee')?.id, t('own_feeMerchant'))
+            own = fee ? 'fee' : 'skip'
+            if (fee) d = fee
+            else d = { ...d, mode: 'expense', categoryId: undefined }
+          }
+          const include = !dup && own !== 'skip' && isValid(d)
+          setItems((all) => all.map((it, k) => (k === i ? { ...it, status: 'done', draft: d, stored, dup, own, include } : it)))
         } catch (err) {
           console.error(err)
           setItems((all) => all.map((it, k) => (k === i ? { ...it, status: 'error' } : it)))
@@ -233,7 +251,9 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
                             {it.dup === 'exact' ? t('batch_dup') : it.dup === 'similar' ? t('batch_similar') : t('batch_sameBatch')}
                           </span>
                         )}
-                        {d.isSlip && !d.sure.mode && <span className="rounded-full bg-warn-soft px-2 py-0.5">{t('batch_check')}</span>}
+                        {it.own === 'skip' && <span className="rounded-full bg-surface-2 px-2 py-0.5">{t('own_badge')}</span>}
+                        {it.own === 'fee' && <span className="rounded-full bg-surface-2 px-2 py-0.5">{t('own_feeBadge')}</span>}
+                        {d.isSlip && !it.own && !d.sure.mode && <span className="rounded-full bg-warn-soft px-2 py-0.5">{t('batch_check')}</span>}
                       </div>
                     </>
                   )}
@@ -260,7 +280,7 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
                     options={[
                       { value: 'expense', label: t('expense') },
                       { value: 'income', label: t('income') },
-                      { value: 'transfer', label: t('transfer_tab') },
+                      ...(accountsOn ? [{ value: 'transfer' as const, label: t('transfer_tab') }] : []),
                     ]}
                   />
                   <div className="grid grid-cols-2 gap-2">
@@ -289,13 +309,16 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-2">
-                      {accSelect(d.accountId, (id) => patch(i, { accountId: id }), t('acc_account'))}
+                      {accountsOn && accSelect(d.accountId, (id) => patch(i, { accountId: id }), t('acc_account'))}
                       <select
-                        className={small}
+                        className={accountsOn ? small : `${small} col-span-2`}
                         value={d.categoryId ?? ''}
                         onChange={(e) => patch(i, { categoryId: Number(e.target.value) })}
                         aria-label={t('form_category')}
                       >
+                        <option value="" disabled>
+                          {t('form_category')}
+                        </option>
                         {categories
                           .filter((c) => c.type === d.mode)
                           .map((c) => (

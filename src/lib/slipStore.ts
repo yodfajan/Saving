@@ -3,13 +3,23 @@ import type { ScanPrefill } from '../pages/AddTransaction'
 import { saveTransfer } from './transfers'
 import type { ClassifyContext, Draft } from './slips'
 
-export async function loadClassifyContext(): Promise<ClassifyContext> {
-  const [accounts, categories, owner] = await Promise.all([
+export async function loadClassifyContext(): Promise<ClassifyContext & { accountsEnabled: boolean }> {
+  const [accounts, categories, owner, enabled] = await Promise.all([
     db.accounts.orderBy('createdAt').toArray(),
     db.categories.toArray(),
     db.settings.get('ownerNames'),
+    db.settings.get('accountsEnabled'),
   ])
-  return { accounts, categories, ownerNames: (owner?.value as string[] | undefined) ?? [] }
+  return { accounts, categories, ownerNames: (owner?.value as string[] | undefined) ?? [], accountsEnabled: enabled?.value === true }
+}
+
+/**
+ * Without accounts, a transfer between my own money is not income or expense.
+ * Only its fee (if any) can be recorded, as an expense in the Fees category.
+ */
+export function feeOnlyDraft(d: Draft, feeCategoryId: number | undefined, merchant: string): Draft | null {
+  if (!d.fee || feeCategoryId == null) return null
+  return { ...d, mode: 'expense', amount: d.fee, fee: undefined, categoryId: feeCategoryId, merchant, accountId: undefined, fromAccountId: undefined, toAccountId: undefined }
 }
 
 export type SavedRef = { kind: 'tx' | 'transfer'; id: number }

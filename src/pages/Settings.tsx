@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, FileJson, FileSpreadsheet, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react'
+import { Download, FileJson, FileSpreadsheet, Plus, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react'
+import { getAiKey, maskKey, setAiKey, useAiEnabled } from '../lib/aiKey'
 import { CATEGORY_ICONS, CategoryIcon, IconBadge, catColor } from '../components/icons'
 import { useToast } from '../components/Toast'
 import { Card, Field, Hint, IconButton, InlineConfirm, Page, SectionTitle, Segmented, Switch, btnPrimary, btnSecondary, inputCls, useRovingRadio } from '../components/ui'
@@ -9,6 +10,7 @@ import { db, setSetting, type TxType } from '../db/db'
 import { PALETTE } from '../db/seed'
 import { useI18n, type Lang } from '../i18n/I18nProvider'
 import { isStoragePersisted } from '../lib/backup'
+import { useAccountsEnabled } from '../lib/features'
 import { categoryName, formatDate, formatTHB, todayISO } from '../lib/format'
 import { clearAll, exportCSV, exportJSON, importJSON } from '../lib/exportImport'
 import { deleteCategoryUndoable } from '../lib/undo'
@@ -17,6 +19,7 @@ export default function Settings() {
   const { t, lang, setLang } = useI18n()
   const fileRef = useRef<HTMLInputElement>(null)
   const [msg, setMsg] = useState<string>()
+  const accountsOn = useAccountsEnabled()
   const [pendingImport, setPendingImport] = useState<File>()
   const [confirmClear, setConfirmClear] = useState(false)
   const toast = useToast()
@@ -48,6 +51,10 @@ export default function Settings() {
 
         <Card>
           <OwnerNamesField />
+        </Card>
+
+        <Card>
+          <AiKeyField />
         </Card>
 
         <Card>
@@ -157,9 +164,95 @@ export default function Settings() {
           </div>
         </Card>
         </div>
-        <p className="text-center text-caption text-muted">Saving v0.2.0</p>
+        <Card>
+          <Switch
+            checked={accountsOn}
+            onChange={(v) => void setSetting('accountsEnabled', v)}
+            label={t('set_accounts')}
+            hint={t('set_accountsHint')}
+          />
+        </Card>
+        <p className="text-center text-caption text-muted">Saving v0.3.0</p>
       </div>
     </Page>
+  )
+}
+
+/** The user's own Anthropic API key. With it, slips are read by Claude instead of on-device OCR. */
+function AiKeyField() {
+  const { t } = useI18n()
+  const { hash } = useLocation()
+  const toast = useToast()
+  const on = useAiEnabled()
+  const [draft, setDraft] = useState('')
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (hash === '#ai') ref.current?.scrollIntoView({ block: 'center' })
+  }, [hash])
+  const valid = /^sk-ant-[\w-]{20,}$/.test(draft.trim())
+
+  return (
+    <div id="ai" ref={ref}>
+      <SectionTitle>{t('ai_title')}</SectionTitle>
+      {on ? (
+        <>
+          <p className="flex items-start gap-2 text-label">
+            <Sparkles size={18} className="mt-0.5 shrink-0 text-brand" aria-hidden />
+            <span>{t('ai_on', { key: maskKey(getAiKey()) })}</span>
+          </p>
+          <p className="mt-2 text-caption text-muted">{t('ai_privacy')}</p>
+          <button
+            type="button"
+            className={`${btnSecondary} mt-3`}
+            onClick={() => {
+              setAiKey('')
+              toast(t('ai_removed'))
+            }}
+          >
+            {t('ai_remove')}
+          </button>
+        </>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!valid) return
+            setAiKey(draft)
+            setDraft('')
+            toast(t('ai_saved'))
+          }}
+        >
+          <p className="mb-3 text-label text-ink-2">{t('ai_off')}</p>
+          <Field
+            label={t('ai_keyLabel')}
+            hint={
+              <Hint>
+                {t('ai_keyHint')}{' '}
+                <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer" className="font-medium text-brand underline underline-offset-4">
+                  console.anthropic.com
+                </a>
+              </Hint>
+            }
+          >
+            <input
+              className={`${inputCls} font-mono`}
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder="sk-ant-..."
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              aria-invalid={draft !== '' && !valid}
+            />
+          </Field>
+          {draft !== '' && !valid && <p className="mt-1 text-caption text-bad">{t('ai_keyInvalid')}</p>}
+          <p className="mt-2 text-caption text-muted">{t('ai_privacy')}</p>
+          <button type="submit" className={`${btnPrimary} mt-3`} disabled={!valid}>
+            {t('ai_save')}
+          </button>
+        </form>
+      )}
+    </div>
   )
 }
 

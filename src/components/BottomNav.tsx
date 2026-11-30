@@ -1,9 +1,11 @@
 import { NavLink } from 'react-router-dom'
-import { ChartPie, Home, List, Plus, Wallet } from 'lucide-react'
+import { ChartPie, Home, List, Plus, Target, Wallet } from 'lucide-react'
 import { useI18n } from '../i18n/I18nProvider'
+import { useAccountsEnabled } from '../lib/features'
 
 export default function BottomNav() {
   const { t } = useI18n()
+  const accounts = useAccountsEnabled()
   const item = (to: string, label: string, Icon: typeof Home) => (
     <NavLink
       to={to}
@@ -32,7 +34,8 @@ export default function BottomNav() {
           {t('nav_add')}
         </NavLink>
         {item('/transactions', t('nav_transactions'), List)}
-        {item('/accounts', t('nav_accounts'), Wallet)}
+        {/* Without accounts, the last tab is saving goals. */}
+        {accounts ? item('/accounts', t('nav_accounts'), Wallet) : item('/goals', t('nav_goals'), Target)}
       </div>
     </nav>
   )

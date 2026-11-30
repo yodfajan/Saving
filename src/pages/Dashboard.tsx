@@ -13,6 +13,7 @@ import { categoryName, formatTHB, todayISO } from '../lib/format'
 import { goalProgress } from '../lib/goals'
 import { expenseByCategory, summarize } from '../lib/summary'
 import { useAccounts } from '../lib/useAccounts'
+import { useAccountsEnabled } from '../lib/features'
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
 
@@ -20,6 +21,7 @@ export default function Dashboard() {
   const { t, lang } = useI18n()
   const [month, setMonth] = useState(todayISO().slice(0, 7))
   const acc = useAccounts()
+  const accountsOn = useAccountsEnabled()
 
   const txs = useLiveQuery(() => db.transactions.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray(), [month])
   // Newest date first; within a day, the most recently saved first.
@@ -54,7 +56,7 @@ export default function Dashboard() {
   const budget = settings?.budget
 
   const steps = [
-    { done: acc.accounts.length > 1, to: '/accounts?new=1', title: t('ob_accounts'), hint: t('ob_accountsHint') },
+    ...(accountsOn ? [{ done: acc.accounts.length > 1, to: '/accounts?new=1', title: t('ob_accounts'), hint: t('ob_accountsHint') }] : []),
     { done: !!settings?.hasOwner, to: '/settings#owner', title: t('ob_name'), hint: t('ob_nameHint') },
     { done: !!hasAny, to: '/scan', title: t('ob_first'), hint: t('ob_firstHint') },
     { done: !!settings?.backedUp, to: '/settings#backup', title: t('ob_backup'), hint: t('ob_backupHint') },
@@ -156,16 +158,16 @@ export default function Dashboard() {
         <Link to="/scan" className={`${btnPrimary} w-full`}>
           <ScanLine size={20} aria-hidden /> {t('home_scan')}
         </Link>
-        <div className="mt-2 grid grid-cols-3 gap-2">
+        <div className={`mt-2 grid gap-2 ${accountsOn ? 'grid-cols-3' : 'grid-cols-2'}`}>
           <QuickLink to="/add?type=expense" icon={<Minus size={16} />} label={t('expense')} />
           <QuickLink to="/add?type=income" icon={<Plus size={16} />} label={t('income')} />
-          <QuickLink to="/add?type=transfer" icon={<ArrowLeftRight size={16} />} label={t('transfer_tab')} />
+          {accountsOn && <QuickLink to="/add?type=transfer" icon={<ArrowLeftRight size={16} />} label={t('transfer_tab')} />}
         </div>
       </div>
 
       <DueRecurring />
 
-      {acc.accounts.length > 0 && (
+      {accountsOn && acc.accounts.length > 0 && (
         <section className="mb-8">
           <SectionTitle action={<Link to="/accounts" className={linkCls}>{t('dash_seeAll')}</Link>}>
             {t('home_accounts')} <span className="tabular font-normal text-ink-2">· {formatTHB(acc.total, lang)}</span>
@@ -246,7 +248,7 @@ export default function Dashboard() {
                 key={x.id}
                 tx={x}
                 category={catMap.get(x.categoryId)}
-                account={acc.accounts.length > 1 ? acc.byId.get(x.accountId!) : undefined}
+                account={accountsOn && acc.accounts.length > 1 ? acc.byId.get(x.accountId!) : undefined}
               />
             ))}
           </div>

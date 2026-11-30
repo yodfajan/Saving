@@ -7,6 +7,7 @@ import { Page, Segmented, linkCls } from '../components/ui'
 import { db, type Transaction, type Transfer } from '../db/db'
 import { useI18n } from '../i18n/I18nProvider'
 import type { DraftMode } from '../lib/slips'
+import { useAccountsEnabled } from '../lib/features'
 import { deleteTransferUndoable } from '../lib/undo'
 
 export interface ScanPrefill {
@@ -24,8 +25,11 @@ export default function AddTransaction() {
   const toast = useToast()
   const [params, setParams] = useSearchParams()
   const state = useLocation().state as ScanPrefill | null
+  const accountsOn = useAccountsEnabled()
   const p = params.get('type')
-  const mode: DraftMode = p === 'income' || p === 'transfer' || p === 'expense' ? p : state?.mode ?? 'expense'
+  const requested: DraftMode = p === 'income' || p === 'transfer' || p === 'expense' ? p : state?.mode ?? 'expense'
+  // Transfers exist only when accounts are turned on.
+  const mode: DraftMode = requested === 'transfer' && !accountsOn ? 'expense' : requested
   const setMode = (m: DraftMode) => setParams({ type: m }, { replace: true, state })
 
   return (
@@ -62,7 +66,7 @@ export default function AddTransaction() {
           options={[
             { value: 'expense', label: t('expense') },
             { value: 'income', label: t('income') },
-            { value: 'transfer', label: t('transfer_tab') },
+            ...(accountsOn ? [{ value: 'transfer' as const, label: t('transfer_tab') }] : []),
           ]}
         />
       </div>

@@ -120,6 +120,53 @@ export function weekdayAverages(txs: Transaction[], p: Period, today = todayISO(
   return totals.map((total, weekday) => ({ weekday, avg: occurrences[weekday] ? r2(total / occurrences[weekday]) : 0 }))
 }
 
+/** Every day of a month (up to today for the current month) with income and expense. */
+export function dailyIncomeExpense(txs: Transaction[], month: string, today = todayISO()) {
+  const p = periodFor(month, 1)
+  const rows = new Map(elapsedDays(p, today).map((d) => [d, { date: d, income: 0, expense: 0 }]))
+  for (const t of txs) {
+    const row = rows.get(t.date)
+    if (row) row[t.type] += t.amount
+  }
+  return [...rows.values()].map((r) => ({ ...r, income: r2(r.income), expense: r2(r.expense) }))
+}
+
+/**
+ * Spending so far by day of month, this month vs the month before.
+ * `current` stops at today; `previous` covers the whole previous month.
+ */
+export function cumulativeSpend(txs: Transaction[], month: string, prevMonth: string, today = todayISO()) {
+  const daysIn = (m: string) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate()
+  const perDay = (m: string) => {
+    const arr = Array(daysIn(m) + 1).fill(0)
+    for (const t of txs) if (t.type === 'expense' && t.date.startsWith(m)) arr[Number(t.date.slice(8, 10))] += t.amount
+    return arr
+  }
+  const cur = perDay(month)
+  const prev = perDay(prevMonth)
+  const lastDay = month < today.slice(0, 7) ? cur.length - 1 : month === today.slice(0, 7) ? Number(today.slice(8, 10)) : 0
+  const length = Math.max(cur.length, prev.length) - 1
+  let c = 0
+  let p = 0
+  return Array.from({ length }, (_, i) => {
+    const day = i + 1
+    c += cur[day] ?? 0
+    p += prev[day] ?? 0
+    return { day, current: day <= lastDay && day < cur.length ? r2(c) : null, previous: day < prev.length ? r2(p) : null }
+  })
+}
+
+/** Monthly totals of one category. */
+export function categoryByMonth(txs: Transaction[], categoryId: number, months: string[]) {
+  const m = new Map(months.map((x) => [x, 0]))
+  for (const t of txs) {
+    if (t.categoryId !== categoryId) continue
+    const k = t.date.slice(0, 7)
+    if (m.has(k)) m.set(k, m.get(k)! + t.amount)
+  }
+  return months.map((month) => ({ month, total: r2(m.get(month)!) }))
+}
+
 export type Insight =
   | { kind: 'saved'; rate: number; amount: number }
   | { kind: 'overspent'; amount: number }

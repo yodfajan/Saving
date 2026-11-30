@@ -104,6 +104,18 @@ describe('buildDraft', () => {
     expect(d.sure.mode).toBe(false)
   })
 
+  it('recognises own transfers without any accounts set up', () => {
+    const none = { accounts: [], categories, ownerNames: ['สมชาย ใจดี'], today: TODAY }
+    // Top-up into an e-wallet from my own bank
+    expect(buildDraft(topUp, none)).toMatchObject({ mode: 'transfer', fee: 10 })
+    expect(buildDraft(topUp, none).sure.mode).toBe(true)
+    // My name on both sides, same bank
+    const own = `โอนเงินสำเร็จ\nนาย สมชาย ใจดี\nธ.กสิกรไทย xxx-x-x1234-x\nนาย สมชาย ใจดี\nธ.กสิกรไทย xxx-x-x9999-x\nเลขที่รายการ: 1234567890AB\nจำนวน: 2,000.00 บาท`
+    expect(buildDraft(own, none)).toMatchObject({ mode: 'transfer', amount: 2000 })
+    // Paying someone else is still an expense
+    expect(buildDraft(outgoing, none)).toMatchObject({ mode: 'expense', amount: 500 })
+  })
+
   it('falls back to a receipt draft for shop receipts', () => {
     const d = buildDraft('Coffee Shop\nTOTAL 85.00\n2026-11-29', ctx())
     expect(d).toMatchObject({ mode: 'expense', isSlip: false, amount: 85, date: '2026-11-29' })
