@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Link } from 'react-router-dom'
-import { ArrowDownRight, ArrowUpRight, CalendarDays, Lightbulb, PiggyBank, Receipt, ScanLine, TrendingDown, TrendingUp } from 'lucide-react'
+import { ArrowDownRight, ArrowUpRight, CalendarDays, ChevronDown, Lightbulb, PiggyBank, Receipt, ScanLine, TrendingDown, TrendingUp } from 'lucide-react'
 import { SimpleBarChart, TrendChart } from '../components/Charts'
 import TransactionRow from '../components/TransactionRow'
-import { Card, MonthPicker, Page, SectionTitle, Segmented, btnPrimary } from '../components/ui'
+import { Card, MonthPicker, Page, SectionTitle, Segmented, btnPrimary, btnSecondary } from '../components/ui'
 import { db, type Category } from '../db/db'
 import { CategoryIcon, catColor } from '../components/icons'
 import { useI18n, type Lang } from '../i18n/I18nProvider'
@@ -38,6 +38,8 @@ export default function Analysis() {
   const { t, lang } = useI18n()
   const [endMonth, setEndMonth] = useState(todayISO().slice(0, 7))
   const [span, setSpan] = useState<Span>('1')
+  const [moreOpen, setMoreOpen] = useState(false)
+  const moreId = useId()
   const period = useMemo(() => periodFor(endMonth, Number(span)), [endMonth, span])
   const prev = useMemo(() => previousPeriod(period), [period])
 
@@ -196,6 +198,28 @@ export default function Analysis() {
             )}
           </Card>
 
+          {a.incomeCats.length > 0 && (
+            <Card>
+              <SectionTitle>{t('an_incomeSources')}</SectionTitle>
+              <CategoryBars rows={a.incomeCats} catMap={catMap} total={a.cur.income} upIsGood />
+            </Card>
+          )}
+
+          {/* Less-used detail stays one tap away instead of lengthening the page. */}
+          {(a.cur.expense > 0 || a.payees.length > 0 || a.biggest.length > 0) && (
+            <button
+              type="button"
+              className={`${btnSecondary} w-full`}
+              aria-expanded={moreOpen}
+              aria-controls={moreId}
+              onClick={() => setMoreOpen((v) => !v)}
+            >
+              {moreOpen ? t('an_lessDetail') : t('an_moreDetail')}
+              <ChevronDown size={18} className={`transition-transform duration-150 ${moreOpen ? 'rotate-180' : ''}`} aria-hidden />
+            </button>
+          )}
+
+          <div id={moreId} hidden={!moreOpen} className="space-y-3">
           {a.cur.expense > 0 && (
             <Card>
               <SectionTitle>{t('an_weekday')}</SectionTitle>
@@ -209,13 +233,6 @@ export default function Analysis() {
                   value: w.avg,
                 }))}
               />
-            </Card>
-          )}
-
-          {a.incomeCats.length > 0 && (
-            <Card>
-              <SectionTitle>{t('an_incomeSources')}</SectionTitle>
-              <CategoryBars rows={a.incomeCats} catMap={catMap} total={a.cur.income} upIsGood />
             </Card>
           )}
 
@@ -245,6 +262,7 @@ export default function Analysis() {
               </div>
             </Card>
           )}
+          </div>
         </div>
       )}
     </Page>

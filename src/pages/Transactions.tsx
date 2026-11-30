@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Plus, ScanLine, Search } from 'lucide-react'
+import { ArrowLeftRight, Plus, ScanLine, Search } from 'lucide-react'
 import TransactionRow from '../components/TransactionRow'
+import TransferRow from '../components/TransferRow'
 import { Card, MonthPicker, Page, btnPrimary, btnSecondary, inputCls } from '../components/ui'
 import { db, type TxType } from '../db/db'
 import { useI18n } from '../i18n/I18nProvider'
@@ -13,26 +14,47 @@ import { useAccounts } from '../lib/useAccounts'
 export default function Transactions() {
   const { t, lang } = useI18n()
   const [month, setMonth] = useState(todayISO().slice(0, 7))
-  const [type, setType] = useState<'all' | TxType>('all')
+  const [type, setType] = useState<'all' | TxType | 'transfer'>('all')
   const [categoryId, setCategoryId] = useState<number | 'all'>('all')
   const [q, setQ] = useState('')
+  const showTransfers = type === 'transfer'
 
   const txs = useLiveQuery(
     () => db.transactions.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray(),
+    [month],
+  )
+  const transfers = useLiveQuery(
+    () => db.transfers.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray(),
     [month],
   )
   const categories = useLiveQuery(() => db.categories.toArray(), [])
   const catMap = useMemo(() => new Map((categories ?? []).map((c) => [c.id!, c])), [categories])
   const { accounts, byId: accById } = useAccounts()
 
+  // Transfers move money between own accounts: listed on request, never in the totals.
+  const transferGroups = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    const list = (transfers ?? [])
+      .filter((x) => {
+        if (!needle) return true
+        const names = `${accById.get(x.fromAccountId)?.name ?? ''} ${accById.get(x.toAccountId)?.name ?? ''} ${x.note ?? ''}`
+        return names.toLowerCase().includes(needle)
+      })
+      .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
+    const m = new Map<string, typeof list>()
+    for (const x of list) m.set(x.date, [...(m.get(x.date) ?? []), x])
+    return [...m.entries()]
+  }, [transfers, q, accById])
+
   const filtered = useMemo(() => {
+    if (showTransfers) return []
     const needle = q.trim().toLowerCase()
     return (txs ?? [])
       .filter((x) => type === 'all' || x.type === type)
       .filter((x) => categoryId === 'all' || x.categoryId === categoryId)
       .filter((x) => !needle || `${x.merchant ?? ''} ${x.note ?? ''}`.toLowerCase().includes(needle))
       .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
-  }, [txs, type, categoryId, q])
+  }, [txs, type, categoryId, q, showTransfers])
 
   const groups = useMemo(() => {
     const m = new Map<string, typeof filtered>()
@@ -45,11 +67,17 @@ export default function Transactions() {
 
   return (
     <Page title={t('tx_title')} action={<MonthPicker month={month} onChange={setMonth} />}>
-      <dl className="mb-4 grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface py-2 text-center">
-        <Stat label={t('income')} value={formatTHB(sum.income, lang, { compact: true })} />
-        <Stat label={t('expense')} value={formatTHB(sum.expense, lang, { compact: true })} />
-        <Stat label={t('net')} value={formatTHB(sum.net, lang, { compact: true })} tone={sum.net < 0 ? 'bad' : undefined} />
-      </dl>
+      {showTransfers ? (
+        <p className="mb-4 flex items-start gap-2 rounded-xl bg-surface-2 px-3 py-2.5 text-label text-ink-2">
+          <ArrowLeftRight size={16} className="mt-0.5 shrink-0" aria-hidden /> {t('tx_transfersNote')}
+        </p>
+      ) : (
+        <dl className="mb-4 grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface py-2 text-center">
+          <Stat label={t('income')} value={formatTHB(sum.income, lang, { compact: true })} />
+          <Stat label={t('expense')} value={formatTHB(sum.expense, lang, { compact: true })} />
+          <Stat label={t('net')} value={formatTHB(sum.net, lang, { compact: true })} tone={sum.net < 0 ? 'bad' : undefined} />
+        </dl>
+      )}
 
       <div className="mb-4 space-y-2">
         <div className="relative">
@@ -76,10 +104,12 @@ export default function Transactions() {
             <option value="all">{t('all')}</option>
             <option value="income">{t('income')}</option>
             <option value="expense">{t('expense')}</option>
+            <option value="transfer">{t('transfer_tab')}</option>
           </select>
           <select
-            className={inputCls}
+            className={`${inputCls} disabled:opacity-50`}
             value={categoryId}
+            disabled={showTransfers}
             onChange={(e) => setCategoryId(e.target.value === 'all' ? 'all' : Number(e.target.value))}
             aria-label={t('tx_category')}
           >
@@ -96,7 +126,25 @@ export default function Transactions() {
         </div>
       </div>
 
-      {txs && groups.length === 0 && (
+      {showTransfers && transfers && (
+        <>
+          {transferGroups.length === 0 && <p className="py-8 text-center text-body text-muted">{t('acc_noTransfers')}</p>}
+          <div className="space-y-3">
+            {transferGroups.map(([date, items]) => (
+              <Card key={date} className="py-2">
+                <div className="border-b border-line py-1.5 text-caption text-muted">{formatDayHeader(date, lang)}</div>
+                <div className="divide-y divide-line">
+                  {items.map((tr) => (
+                    <TransferRow key={tr.id} transfer={tr} byId={accById} />
+                  ))}
+                </div>
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+
+      {!showTransfers && txs && groups.length === 0 && (
         <div className="rounded-2xl border border-dashed border-field p-6 text-center">
           <p className="mb-4 text-body text-ink-2">{q || type !== 'all' || categoryId !== 'all' ? t('tx_noMatch') : t('tx_empty')}</p>
           <div className="flex justify-center gap-2">

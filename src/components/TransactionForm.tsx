@@ -8,7 +8,8 @@ import { useObjectUrl } from '../lib/useObjectUrl'
 import { useAccounts } from '../lib/useAccounts'
 import AccountSelect from './AccountSelect'
 import { CategoryIcon, catColor, tint } from './icons'
-import { Field, Segmented, btnPrimary, btnSecondary, inputCls, useRovingRadio } from './ui'
+import { syncRecurringFromRecord } from '../lib/recurring'
+import { Field, Segmented, Switch, btnPrimary, btnSecondary, inputCls, useRovingRadio } from './ui'
 
 export interface LowConfidence {
   amount?: boolean
@@ -41,6 +42,12 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
   const [note, setNote] = useState(initial?.note ?? '')
   const [receiptImage, setReceiptImage] = useState<Blob | undefined>(initial?.receiptImage)
   const [moreOpen, setMoreOpen] = useState(!!(initial?.note || initial?.receiptImage))
+  // "Repeat every month": on when this record belongs to an active recurring entry.
+  const [repeat, setRepeat] = useState(false)
+  useEffect(() => {
+    if (initial?.recurringId == null) return
+    void db.recurring.get(initial.recurringId).then((r) => setRepeat(!!r?.active))
+  }, [initial?.recurringId])
   const [errors, setErrors] = useState<{ amount?: string; category?: string }>({})
   const [touched, setTouched] = useState<LowConfidence & { category?: boolean; account?: boolean }>({})
   const [saving, setSaving] = useState(false)
@@ -127,9 +134,11 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
       slipRef: initial?.slipRef,
       imageHash: initial?.imageHash,
       transferId: initial?.transferId,
+      recurringId: initial?.recurringId,
       createdAt: initial?.createdAt ?? Date.now(),
     }
     const id = (await db.transactions.put(record)) as number
+    if (repeat || record.recurringId != null) await syncRecurringFromRecord({ ...record, id }, repeat)
     if (accountId != null) void setSetting('lastAccountId', accountId)
     setSaving(false)
     onSaved(id, { ...record, id })
@@ -247,6 +256,13 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
           </datalist>
         </Field>
       </div>
+
+      <Switch
+        checked={repeat}
+        onChange={setRepeat}
+        label={t('rec_repeat')}
+        hint={repeat ? t('rec_repeatHint', { day: Number(date.slice(8, 10)) }) : t('rec_repeatOff')}
+      />
 
       <div>
         <button

@@ -253,6 +253,32 @@ export function InlineConfirm({
   )
 }
 
+/** On/off switch row with a label and optional hint; 48px tall. */
+export function Switch({ checked, onChange, label, hint }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="flex min-h-12 w-full items-center justify-between gap-3 rounded-xl text-left"
+    >
+      <span className="min-w-0">
+        <span className="block text-body font-medium text-ink">{label}</span>
+        {hint && <span className="block text-caption text-muted">{hint}</span>}
+      </span>
+      <span
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors duration-150 ${checked ? 'bg-brand' : 'bg-surface-2 ring-1 ring-field ring-inset'}`}
+        aria-hidden
+      >
+        <span
+          className={`absolute top-1 h-5 w-5 rounded-full shadow-sm transition-transform duration-150 ${checked ? 'translate-x-6 bg-brand-ink' : 'translate-x-1 bg-surface'}`}
+        />
+      </span>
+    </button>
+  )
+}
+
 export function Hint({ children }: { children: ReactNode }) {
   return <span className="mt-1.5 block text-caption text-muted">{children}</span>
 }

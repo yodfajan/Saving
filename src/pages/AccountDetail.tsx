@@ -135,7 +135,8 @@ export default function AccountDetail() {
               })}
             </ol>
 
-            <div className="flex min-h-12 items-center justify-between rounded-b-2xl border-t border-line bg-surface-2 px-4 text-label text-ink-2">
+            {/* Passbook-style double rule above the brought-forward line, no tinted panel. */}
+            <div className="flex min-h-12 items-center justify-between border-t-[3px] border-double border-field px-4 text-label text-ink-2">
               <span>{t('pb_broughtForward')}</span>
               <span className="tabular font-semibold">{formatTHB(ledger.opening, lang)}</span>
             </div>

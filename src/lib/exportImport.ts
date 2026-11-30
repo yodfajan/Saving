@@ -1,11 +1,12 @@
 import { db, type Transaction } from '../db/db'
 import { defaultAccount, defaultCategories } from '../db/seed'
 import type { Lang } from '../i18n/I18nProvider'
+import { shareOrDownload } from './backup'
 import { invalidateBalances } from './balanceCache'
 import { categoryName, todayISO } from './format'
 
 const BACKUP_FORMAT = 'saving-app-backup'
-const ALL_TABLES = () => [db.transactions, db.categories, db.goals, db.goalContributions, db.settings, db.accounts, db.transfers]
+const ALL_TABLES = () => [db.transactions, db.categories, db.goals, db.goalContributions, db.settings, db.accounts, db.transfers, db.recurring]
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -60,10 +61,13 @@ export async function exportCSV(lang: Lang) {
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `saving-${todayISO()}.csv`)
 }
 
-export async function exportJSON() {
-  const [transactions, categories, goals, goalContributions, settings, accounts, transfers] = await Promise.all(
+/** Backs everything up to one JSON file. Returns false if the user cancelled sharing. */
+export async function exportJSON(): Promise<boolean> {
+  const [transactions, categories, goals, goalContributions, allSettings, accounts, transfers, recurring] = await Promise.all(
     ALL_TABLES().map((t) => t.toArray()),
   )
+  // Backup bookkeeping is about this device, not part of the data.
+  const settings = (allSettings as { key: string }[]).filter((s) => !BACKUP_KEYS.includes(s.key))
   const txOut = await Promise.all(
     (transactions as Transaction[]).map(async (t) => ({
       ...t,
@@ -74,10 +78,24 @@ export async function exportJSON() {
     format: BACKUP_FORMAT,
     version: 2,
     exportedAt: new Date().toISOString(),
-    data: { transactions: txOut, categories, goals, goalContributions, settings, accounts, transfers },
+    data: { transactions: txOut, categories, goals, goalContributions, settings, accounts, transfers, recurring },
   }
-  downloadBlob(new Blob([JSON.stringify(backup)], { type: 'application/json' }), `saving-backup-${todayISO()}.json`)
+  const done = await shareOrDownload(
+    new Blob([JSON.stringify(backup)], { type: 'application/json' }),
+    `saving-backup-${todayISO()}.json`,
+    downloadBlob,
+  )
+  if (done) {
+    await db.settings.bulkPut([
+      { key: 'lastBackupAt', value: Date.now() },
+      { key: 'backupRecordCount', value: transactions.length + transfers.length },
+      { key: 'backupSnoozeUntil', value: undefined },
+    ])
+  }
+  return done
 }
+
+export const BACKUP_KEYS = ['lastBackupAt', 'backupRecordCount', 'backupSnoozeUntil', 'iosTipDismissed']
 
 /** Replaces all data with the backup. Throws if the file is not a valid backup. */
 export async function importJSON(file: File) {
@@ -109,6 +127,12 @@ export async function importJSON(file: File) {
     await db.settings.bulkPut(d.settings ?? [])
     await db.accounts.bulkPut(accounts)
     await db.transfers.bulkPut(d.transfers ?? [])
+    await db.recurring.bulkPut(d.recurring ?? [])
+    // The file just restored is itself a backup of exactly this data.
+    await db.settings.bulkPut([
+      { key: 'lastBackupAt', value: Date.now() },
+      { key: 'backupRecordCount', value: transactions.length + (d.transfers?.length ?? 0) },
+    ])
   })
   invalidateBalances()
 }

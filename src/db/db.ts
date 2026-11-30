@@ -54,6 +54,25 @@ export interface Transaction {
   slipRef?: string
   /** Fingerprint of the original photo, used to skip duplicates */
   imageHash?: string
+  /** Set when this record belongs to a monthly recurring entry */
+  recurringId?: number
+  createdAt: number
+}
+
+/** A monthly repeating income or expense (salary, rent, bills). Never saved automatically. */
+export interface Recurring {
+  id?: number
+  type: TxType
+  amount: number
+  categoryId: number
+  accountId?: number
+  merchant?: string
+  note?: string
+  /** Day of month it is due (clamped to the month's last day) */
+  day: number
+  active: boolean
+  /** Last month (YYYY-MM) that was saved or skipped */
+  lastMonth?: string
   createdAt: number
 }
 
@@ -99,6 +118,7 @@ export class SavingDB extends Dexie {
   settings!: EntityTable<Setting, 'key'>
   accounts!: EntityTable<Account, 'id'>
   transfers!: EntityTable<Transfer, 'id'>
+  recurring!: EntityTable<Recurring, 'id'>
 
   constructor() {
     super('saving-app')
@@ -127,6 +147,10 @@ export class SavingDB extends Dexie {
       })
     this.version(3).stores({
       transactions: '++id, type, date, categoryId, accountId, transferId, createdAt',
+    })
+    this.version(4).stores({
+      transactions: '++id, type, date, categoryId, accountId, transferId, recurringId, createdAt',
+      recurring: '++id, createdAt',
     })
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(defaultCategories)

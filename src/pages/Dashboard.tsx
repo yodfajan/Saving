@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AlertTriangle, ArrowLeftRight, Check, ChevronRight, Minus, Plus, ScanLine, Settings as SettingsIcon, Target } from 'lucide-react'
 import { AccountIcon, CategoryIcon, IconBadge, catColor } from '../components/icons'
+import DueRecurring from '../components/DueRecurring'
+import SafetyBanners from '../components/SafetyBanners'
 import TransactionRow from '../components/TransactionRow'
 import { MonthPicker, ProgressBar, SectionTitle, btnPrimary, linkCls } from '../components/ui'
 import { db, setSetting } from '../db/db'
@@ -28,15 +30,17 @@ export default function Dashboard() {
   const hasAny = useLiveQuery(async () => (await db.transactions.count()) > 0, [])
   const categories = useLiveQuery(() => db.categories.toArray(), [])
   const settings = useLiveQuery(async () => {
-    const [budget, owner, dismissed] = await Promise.all([
+    const [budget, owner, dismissed, lastBackup] = await Promise.all([
       db.settings.get('monthlyBudget'),
       db.settings.get('ownerNames'),
       db.settings.get('onboardingDismissed'),
+      db.settings.get('lastBackupAt'),
     ])
     return {
       budget: budget?.value as number | undefined,
       hasOwner: ((owner?.value as string[] | undefined) ?? []).length > 0,
       dismissed: !!dismissed?.value,
+      backedUp: !!lastBackup?.value,
     }
   }, [])
   const goals = useLiveQuery(async () => {
@@ -53,6 +57,7 @@ export default function Dashboard() {
     { done: acc.accounts.length > 1, to: '/accounts?new=1', title: t('ob_accounts'), hint: t('ob_accountsHint') },
     { done: !!settings?.hasOwner, to: '/settings#owner', title: t('ob_name'), hint: t('ob_nameHint') },
     { done: !!hasAny, to: '/scan', title: t('ob_first'), hint: t('ob_firstHint') },
+    { done: !!settings?.backedUp, to: '/settings#backup', title: t('ob_backup'), hint: t('ob_backupHint') },
   ]
   const showSetup = settings && acc.loaded && hasAny !== undefined && !settings.dismissed && steps.some((s) => !s.done)
 
@@ -70,13 +75,15 @@ export default function Dashboard() {
         </Link>
       </header>
 
+      <SafetyBanners hideBackup={!!showSetup} />
+
       {showSetup && (
         <section className="mb-6 rounded-2xl border border-line bg-surface p-4" aria-labelledby="setup-title">
           <div className="mb-1 flex items-center justify-between">
             <h2 id="setup-title" className="text-body font-semibold">
               {t('ob_title')}
             </h2>
-            <span className="text-caption text-muted">{t('ob_progress', { n: steps.filter((s) => s.done).length })}</span>
+            <span className="text-caption text-muted">{t('ob_progress', { n: steps.filter((s) => s.done).length, total: steps.length })}</span>
           </div>
           <ol className="divide-y divide-line">
             {steps.map((s, i) => (
@@ -155,6 +162,8 @@ export default function Dashboard() {
           <QuickLink to="/add?type=transfer" icon={<ArrowLeftRight size={16} />} label={t('transfer_tab')} />
         </div>
       </div>
+
+      <DueRecurring />
 
       {acc.accounts.length > 0 && (
         <section className="mb-8">

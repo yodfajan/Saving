@@ -4,11 +4,12 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { Download, FileJson, FileSpreadsheet, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react'
 import { CATEGORY_ICONS, CategoryIcon, IconBadge, catColor } from '../components/icons'
 import { useToast } from '../components/Toast'
-import { Card, Field, Hint, IconButton, InlineConfirm, Page, SectionTitle, Segmented, btnSecondary, inputCls, useRovingRadio } from '../components/ui'
+import { Card, Field, Hint, IconButton, InlineConfirm, Page, SectionTitle, Segmented, Switch, btnPrimary, btnSecondary, inputCls, useRovingRadio } from '../components/ui'
 import { db, setSetting, type TxType } from '../db/db'
 import { PALETTE } from '../db/seed'
 import { useI18n, type Lang } from '../i18n/I18nProvider'
-import { categoryName } from '../lib/format'
+import { isStoragePersisted } from '../lib/backup'
+import { categoryName, formatDate, formatTHB, todayISO } from '../lib/format'
 import { clearAll, exportCSV, exportJSON, importJSON } from '../lib/exportImport'
 import { deleteCategoryUndoable } from '../lib/undo'
 
@@ -18,6 +19,16 @@ export default function Settings() {
   const [msg, setMsg] = useState<string>()
   const [pendingImport, setPendingImport] = useState<File>()
   const [confirmClear, setConfirmClear] = useState(false)
+  const toast = useToast()
+  const { hash } = useLocation()
+  const lastBackup = useLiveQuery(async () => (await db.settings.get('lastBackupAt'))?.value as number | undefined, [])
+  const [persisted, setPersisted] = useState<boolean>()
+  useEffect(() => {
+    void isStoragePersisted().then(setPersisted)
+  }, [])
+  useEffect(() => {
+    if (hash === '#backup') document.getElementById('backup')?.scrollIntoView({ block: 'start' })
+  }, [hash])
 
   return (
     <Page title={t('set_title')} back="/">
@@ -44,21 +55,47 @@ export default function Settings() {
         </Card>
 
         <Card>
+          <SectionTitle>{t('rec_settingsTitle')}</SectionTitle>
+          <RecurringManager />
+        </Card>
+
+        <Card>
           <SectionTitle>{t('set_categories')}</SectionTitle>
           <CategoryManager />
         </Card>
 
+        <div id="backup">
         <Card>
           <SectionTitle>{t('set_data')}</SectionTitle>
-          <p className="mb-3 flex items-start gap-2 text-label text-ink-2">
+          <p className="mb-2 flex items-start gap-2 text-label text-ink-2">
             <ShieldCheck size={18} className="shrink-0 text-brand" aria-hidden /> {t('set_privacy')}
           </p>
+          <dl className="mb-3 space-y-1 rounded-xl bg-surface-2 px-3 py-2 text-label">
+            <div className="flex justify-between gap-3">
+              <dt className="text-ink-2">{t('set_lastBackup')}</dt>
+              <dd className={`text-right font-medium ${lastBackup ? '' : 'text-bad'}`}>
+                {lastBackup ? formatDate(todayISO(new Date(lastBackup)), lang, 'long') : t('set_neverBackedUp')}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-ink-2">{t('set_storage')}</dt>
+              <dd className="text-right font-medium">
+                {persisted === undefined ? '-' : persisted ? t('set_storageKept') : t('set_storageMayClear')}
+              </dd>
+            </div>
+          </dl>
           <div className="grid gap-2">
+            <button
+              type="button"
+              className={btnPrimary}
+              onClick={async () => {
+                if (await exportJSON()) toast(t('safe_backupDone'))
+              }}
+            >
+              <Download size={18} aria-hidden /> {t('set_exportJson')}
+            </button>
             <button type="button" className={btnSecondary} onClick={() => exportCSV(lang)}>
               <FileSpreadsheet size={18} aria-hidden /> {t('set_exportCsv')}
-            </button>
-            <button type="button" className={btnSecondary} onClick={() => exportJSON()}>
-              <Download size={18} aria-hidden /> {t('set_exportJson')}
             </button>
             <button type="button" className={btnSecondary} onClick={() => fileRef.current?.click()}>
               <Upload size={18} aria-hidden /> {t('set_importJson')}
@@ -119,6 +156,7 @@ export default function Settings() {
             )}
           </div>
         </Card>
+        </div>
         <p className="text-center text-caption text-muted">Saving v0.2.0</p>
       </div>
     </Page>
@@ -191,6 +229,47 @@ function OwnerNamesField() {
         />
       </Field>
     </div>
+  )
+}
+
+/** Monthly recurring entries: pause/resume or delete (with Undo). */
+function RecurringManager() {
+  const { t, lang } = useI18n()
+  const toast = useToast()
+  const rules = useLiveQuery(() => db.recurring.orderBy('createdAt').toArray(), [])
+  const cats = useLiveQuery(() => db.categories.toArray(), [])
+  const catMap = new Map((cats ?? []).map((c) => [c.id!, c]))
+  if (!rules) return null
+  if (!rules.length) return <p className="text-label text-muted">{t('rec_empty')}</p>
+  return (
+    <ul className="divide-y divide-line">
+      {rules.map((r) => {
+        const c = catMap.get(r.categoryId)
+        const name = r.merchant || categoryName(c, lang)
+        return (
+          <li key={r.id} className="flex items-center gap-2 py-1">
+            <div className="min-w-0 flex-1">
+              <Switch
+                checked={r.active}
+                onChange={(v) => void db.recurring.update(r.id!, { active: v })}
+                label={name}
+                hint={`${formatTHB(r.type === 'income' ? r.amount : -r.amount, lang, { sign: true })} · ${t('rec_everyMonth', { day: r.day })}`}
+              />
+            </div>
+            <IconButton
+              label={`${t('form_delete')} ${name}`}
+              onClick={async () => {
+                const snapshot = r
+                await db.recurring.delete(r.id!)
+                toast(t('toast_deleted'), { undo: () => db.recurring.put(snapshot) })
+              }}
+            >
+              <Trash2 size={18} />
+            </IconButton>
+          </li>
+        )
+      })}
+    </ul>
   )
 }
 
