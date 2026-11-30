@@ -56,7 +56,7 @@ export const savedRefPath = (r: SavedRef) => (r.kind === 'tx' ? `/edit/${r.id}` 
 /** Prefill for the Add page; both forms get the slip data so switching tabs keeps it. */
 export function draftToScanState(d: Draft, image: Blob | undefined, hasOwner: boolean): ScanPrefill {
   const prefill: Partial<Transaction> = {
-    type: d.mode === 'income' ? 'income' : 'expense',
+    type: d.mode === 'transfer' ? 'expense' : d.mode,
     amount: d.amount,
     date: d.date,
     merchant: d.merchant,

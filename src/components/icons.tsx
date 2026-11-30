@@ -3,6 +3,7 @@ import {
   BookOpen,
   Briefcase,
   Car,
+  ChartCandlestick,
   Clapperboard,
   Coffee,
   CreditCard,
@@ -11,6 +12,7 @@ import {
   House,
   Landmark,
   Laptop,
+  LifeBuoy,
   Package,
   PiggyBank,
   Pill,
@@ -52,6 +54,9 @@ export const CATEGORY_ICONS: Record<string, LucideIcon> = {
   '🐶': Dog,
   '🎁': Gift,
   '🐷': PiggyBank,
+  '💳': CreditCard,
+  '🛟': LifeBuoy,
+  '📊': ChartCandlestick,
 }
 
 export function CategoryIcon({ icon, size = 18, className }: { icon?: string; size?: number; className?: string }) {

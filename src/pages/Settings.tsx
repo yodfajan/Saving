@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Download, FileJson, FileSpreadsheet, Plus, ShieldCheck, Sparkles, Trash2, Upload } from 'lucide-react'
+import { Download, FileJson, FileSpreadsheet, Plus, ShieldCheck, Smartphone, Sparkles, Trash2, Upload } from 'lucide-react'
+import { exportWidgetData } from '../lib/widget'
 import { getAiKey, maskKey, setAiKey, useAiEnabled } from '../lib/aiKey'
 import { CATEGORY_ICONS, CategoryIcon, IconBadge, catColor } from '../components/icons'
 import { useToast } from '../components/Toast'
@@ -47,6 +48,9 @@ export default function Settings() {
               { value: 'en', label: 'English' },
             ]}
           />
+          <div className="mt-4">
+            <ThemeField />
+          </div>
         </Card>
 
         <Card>
@@ -59,6 +63,10 @@ export default function Settings() {
 
         <Card>
           <BudgetField />
+        </Card>
+
+        <Card>
+          <WidgetField />
         </Card>
 
         <Card>
@@ -178,6 +186,42 @@ export default function Settings() {
   )
 }
 
+/** Light (default) or follow the phone's dark mode. Device-only, so kept in localStorage. */
+function ThemeField() {
+  const { t } = useI18n()
+  const [theme, setTheme] = useState<'light' | 'system'>(() => {
+    try {
+      return localStorage.getItem('saving.theme') === 'system' ? 'system' : 'light'
+    } catch {
+      return 'light'
+    }
+  })
+  const change = (v: 'light' | 'system') => {
+    setTheme(v)
+    try {
+      localStorage.setItem('saving.theme', v)
+    } catch {
+      /* ignore */
+    }
+    if (v === 'system') document.documentElement.dataset.theme = 'system'
+    else delete document.documentElement.dataset.theme
+  }
+  return (
+    <>
+      <p className="mb-2 text-body font-semibold">{t('set_theme')}</p>
+      <Segmented<'light' | 'system'>
+        value={theme}
+        onChange={change}
+        label={t('set_theme')}
+        options={[
+          { value: 'light', label: t('set_themeLight') },
+          { value: 'system', label: t('set_themeSystem') },
+        ]}
+      />
+    </>
+  )
+}
+
 /** The user's own Anthropic API key. With it, slips are read by Claude instead of on-device OCR. */
 function AiKeyField() {
   const { t } = useI18n()
@@ -252,6 +296,72 @@ function AiKeyField() {
           </button>
         </form>
       )}
+    </div>
+  )
+}
+
+/** iPhone home screen widget via the free Scriptable app. */
+function WidgetField() {
+  const { t, lang } = useI18n()
+  const { hash } = useLocation()
+  const toast = useToast()
+  const ref = useRef<HTMLDivElement>(null)
+  const updated = useLiveQuery(async () => (await db.settings.get('widgetUpdatedAt'))?.value as number | undefined, [])
+  const scriptUrl = `${import.meta.env.BASE_URL}scriptable/SavingWidget.js`
+  useEffect(() => {
+    if (hash === '#widget') ref.current?.scrollIntoView({ block: 'center' })
+  }, [hash])
+
+  const labels = {
+    saved: t('home_saved'),
+    overspent: t('home_overspentLabel'),
+    income: t('income'),
+    expense: t('expense'),
+    saving: t('savingType'),
+    today: t('wg_today'),
+    budgetLeft: t('wg_budgetLeft'),
+    budgetOver: t('wg_budgetOver'),
+    updated: t('wg_updated'),
+  }
+
+  return (
+    <div id="widget" ref={ref}>
+      <SectionTitle>{t('wg_title')}</SectionTitle>
+      <ol className="mb-3 list-decimal space-y-1.5 pl-5 text-label text-ink-2">
+        <li>{t('wg_step1')}</li>
+        <li>
+          {t('wg_step2')}{' '}
+          <button
+            type="button"
+            className="font-medium text-brand underline underline-offset-4"
+            onClick={async () => {
+              try {
+                const code = await (await fetch(scriptUrl)).text()
+                await navigator.clipboard.writeText(code)
+                toast(t('wg_copied'))
+              } catch {
+                window.open(scriptUrl, '_blank')
+              }
+            }}
+          >
+            {t('wg_copy')}
+          </button>
+        </li>
+        <li>{t('wg_step3')}</li>
+        <li>{t('wg_step4')}</li>
+      </ol>
+      <button
+        type="button"
+        className={btnPrimary}
+        onClick={async () => {
+          if (await exportWidgetData(lang, labels)) toast(t('wg_done'))
+        }}
+      >
+        <Smartphone size={18} aria-hidden /> {t('wg_update')}
+      </button>
+      <p className="mt-2 text-caption text-muted">
+        {updated ? t('wg_last', { date: formatDate(todayISO(new Date(updated)), lang, 'long') }) : t('wg_never')}
+      </p>
     </div>
   )
 }
@@ -400,6 +510,7 @@ function CategoryManager() {
         options={[
           { value: 'expense', label: t('expense') },
           { value: 'income', label: t('income') },
+          { value: 'saving', label: t('savingType') },
         ]}
       />
       <ul className="divide-y divide-line">

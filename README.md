@@ -54,6 +54,23 @@ printed on slips (set per account). Pick many slips at once from the gallery to 
 together. Slips already saved (same reference number) are flagged so they are not counted twice.
 `samples/slip-*.png` are sample slips.
 
+**Share to the app (Android):** once the app is installed to the home screen, select slips in the
+gallery or banking app, tap Share and choose Saving; they are scanned right away
+(`public/share-target.js` receives them in the service worker). iPhone does not support this for web
+apps, so use "Choose image" there.
+
+**Duplicate guard:** every imported photo is fingerprinted (`src/lib/fingerprint.ts`). A photo or
+slip reference that is already saved is marked "already saved"; a record with the same type, amount
+and date is marked "maybe a duplicate"; the same photo twice in one batch is marked too. All of these
+are unticked by default, so re-selecting a whole album never imports anything twice.
+
+## Analysis
+
+The Analysis tab compares 1, 3, 6 or 12 months with the period before: income, expense, net saved,
+saving rate, average spend per day, spending and income by category, spending per day or month, by
+day of week, who you pay the most, biggest expenses, and plain-language insights
+(`src/lib/analysis.ts`). Transfers between your own accounts are left out; transfer fees count.
+
 ## Using it on a phone
 
 Quick test on the same Wi-Fi: run `npm run dev:phone` on the PC and open the `Network:` address it

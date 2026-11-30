@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Account, Category } from '../db/db'
-import { buildDraft, nameMatches } from './slips'
+import { buildDraft, nameMatches, samePerson } from './slips'
 
 const TODAY = new Date(2026, 10, 30)
 const acc = (id: number, name: string, kind: Account['kind'], slipDigits?: string): Account => ({
@@ -114,6 +114,29 @@ describe('buildDraft', () => {
     expect(buildDraft(own, none)).toMatchObject({ mode: 'transfer', amount: 2000 })
     // Paying someone else is still an expense
     expect(buildDraft(outgoing, none)).toMatchObject({ mode: 'expense', amount: 500 })
+  })
+
+  it('a transfer to my other bank is not income or expense, even before my name is set', () => {
+    const none = { accounts: [], categories, ownerNames: [], today: TODAY }
+    const otherBank = `โอนเงินสำเร็จ\n30 พ.ย. 69 10:00 น.\nนาย สมชาย ใจดี\nธ.กสิกรไทย\nxxx-x-x1234-x\nนาย สมชาย ใ\nธ.ไทยพาณิชย์\nxxx-x-x7777-x\nเลขที่รายการ: 015334999999ATF01111\nจำนวน: 3,000.00 บาท`
+    const d = buildDraft(otherBank, none)
+    expect(d).toMatchObject({ mode: 'transfer', amount: 3000 })
+    // Surname cut short on one side: treated as own, but flagged to check
+    expect(d.sure.mode).toBe(false)
+    const exact = otherBank.replace('นาย สมชาย ใ\n', 'นาย สมชาย ใจดี\n')
+    expect(buildDraft(exact, none).sure.mode).toBe(true)
+    // When my name is set and the sender is someone else, it is not my own transfer
+    expect(buildDraft(otherBank, { ...none, ownerNames: ['สมหญิง รักดี'] }).mode).not.toBe('transfer')
+    // Paying a different person is still an expense
+    expect(buildDraft(outgoing, none).mode).toBe('expense')
+  })
+
+  it('compares names for the same person', () => {
+    expect(samePerson('นาย สมชาย ใจดี', 'สมชาย ใจดี')).toBe('exact')
+    expect(samePerson('นาย สมชาย ใจดี', 'นาย สมชาย ใ')).toBe('likely')
+    expect(samePerson('นาย สมชาย ใจดี', 'นางสาว สมหญิง รักดี')).toBe('no')
+    // A first name alone is not enough
+    expect(samePerson('สมชาย', 'สมชาย')).toBe('no')
   })
 
   it('falls back to a receipt draft for shop receipts', () => {

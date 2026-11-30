@@ -141,6 +141,8 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
         categoryId: otherCat(mode),
         accountId: d.accountId ?? (mode === 'expense' ? d.fromAccountId : d.toAccountId),
       })
+      // An own-money slip the user now records (e.g. as saving) is no longer "not recorded".
+      if (items[i].own === 'skip') setItems((all) => all.map((it, k) => (k === i ? { ...it, own: undefined } : it)))
     }
   }
 
@@ -280,6 +282,7 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
                     options={[
                       { value: 'expense', label: t('expense') },
                       { value: 'income', label: t('income') },
+                      { value: 'saving', label: t('savingType') },
                       ...(accountsOn ? [{ value: 'transfer' as const, label: t('transfer_tab') }] : []),
                     ]}
                   />

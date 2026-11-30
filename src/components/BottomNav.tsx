@@ -28,7 +28,7 @@ export default function BottomNav() {
         {item('/', t('nav_home'), Home)}
         {item('/analysis', t('nav_analysis'), ChartPie)}
         <NavLink to="/add" className="-mt-4 flex flex-1 flex-col items-center gap-0.5 pb-1.5 text-caption text-ink-2">
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-ink shadow-md" aria-hidden>
+          <span className="flex h-12 w-12 items-center justify-center rounded-full border border-primary-line bg-primary text-primary-ink shadow-sm" aria-hidden>
             <Plus size={26} strokeWidth={2.5} />
           </span>
           {t('nav_add')}

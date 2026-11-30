@@ -17,6 +17,9 @@
   --color-brand: var(--brand);
   --color-brand-ink: var(--brand-ink);
   --color-brand-soft: var(--brand-soft);
+  --color-primary: var(--primary);
+  --color-primary-ink: var(--primary-ink);
+  --color-primary-line: var(--primary-line);
   --color-income: var(--income);
   --color-expense: var(--expense);
   --color-good: var(--good);
@@ -56,6 +59,12 @@
   --brand: oklch(0.55 0.105 52);
   --brand-ink: oklch(0.998 0.004 80);
   --brand-soft: oklch(0.965 0.025 65);
+  /* Primary buttons: pale tamarind fill, deep tamarind text (5.2:1) */
+  --primary: oklch(0.945 0.04 62);
+  --primary-ink: oklch(0.5 0.1 50);
+  --primary-line: oklch(0.84 0.06 60);
+  /* "Kept" part of the spend bar: light tamarind (put-aside savings use --brand) */
+  --kept: oklch(0.82 0.07 62);
   --income: oklch(0.6 0.13 255);
   --expense: oklch(0.62 0.02 60);
   --good: oklch(0.52 0.11 150);
@@ -76,9 +85,14 @@
   --cat-other: oklch(0.6 0.012 70);
 }
 
+/* Dark theme only when the user picked "Same as phone" in Settings and the phone is dark. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root[data-theme="system"] {
     color-scheme: dark;
+    --primary: oklch(0.3 0.05 60);
+    --primary-ink: oklch(0.85 0.1 65);
+    --primary-line: oklch(0.45 0.07 60);
+    --kept: oklch(0.5 0.08 62);
     --page: oklch(0.17 0.008 60);
     --surface: oklch(0.215 0.009 60);
     --surface-2: oklch(0.26 0.01 60);

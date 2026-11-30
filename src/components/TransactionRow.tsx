@@ -25,10 +25,18 @@ export default function TransactionRow({ tx, category, account }: { tx: Transact
         </span>
         {sub && <span className="block truncate text-label text-muted">{sub}</span>}
       </span>
-      <span className={`tabular shrink-0 text-body font-semibold ${income ? 'text-good' : 'text-ink'}`}>
-        <span className="sr-only">{income ? t('income') : t('expense')} </span>
-        {formatTHB(income ? tx.amount : -tx.amount, lang, { sign: true })}
-      </span>
+      {tx.type === 'saving' ? (
+        // Put aside, not spent: no minus sign, labelled as saving.
+        <span className="shrink-0 text-right">
+          <span className="tabular block text-body font-semibold text-brand">{formatTHB(tx.amount, lang)}</span>
+          <span className="block text-caption text-muted">{t('savingType')}</span>
+        </span>
+      ) : (
+        <span className={`tabular shrink-0 text-body font-semibold ${income ? 'text-good' : 'text-ink'}`}>
+          <span className="sr-only">{income ? t('income') : t('expense')} </span>
+          {formatTHB(income ? tx.amount : -tx.amount, lang, { sign: true })}
+        </span>
+      )}
     </Link>
   )
 }

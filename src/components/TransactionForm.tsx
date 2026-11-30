@@ -156,9 +156,11 @@ export default function TransactionForm({ initial, lowConfidence, onSaved, onDel
           options={[
             { value: 'expense', label: t('expense') },
             { value: 'income', label: t('income') },
+            { value: 'saving', label: t('savingType') },
           ]}
         />
       )}
+      {type === 'saving' && <p className="-mt-2 text-caption text-muted">{t('saving_hint')}</p>}
 
       <Field label={t('form_amount')} hint={errors.amount ? <Err>{errors.amount}</Err> : flagHint('amount')}>
         <input

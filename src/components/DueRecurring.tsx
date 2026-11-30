@@ -50,8 +50,8 @@ export default function DueRecurring() {
                     {t('rec_due', { date: formatDate(recordFor(r, todayISO().slice(0, 7)).date, lang) })}
                   </span>
                 </span>
-                <span className={`tabular text-body font-semibold ${income ? 'text-good' : ''}`}>
-                  {formatTHB(income ? r.amount : -r.amount, lang, { sign: true })}
+                <span className={`tabular text-body font-semibold ${income ? 'text-good' : r.type === 'saving' ? 'text-brand' : ''}`}>
+                  {r.type === 'saving' ? formatTHB(r.amount, lang) : formatTHB(income ? r.amount : -r.amount, lang, { sign: true })}
                 </span>
               </div>
               <div className="mt-2 flex items-center gap-1 pl-12">

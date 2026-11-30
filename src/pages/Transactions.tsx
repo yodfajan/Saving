@@ -74,9 +74,12 @@ export default function Transactions() {
           <ArrowLeftRight size={16} className="mt-0.5 shrink-0" aria-hidden /> {t('tx_transfersNote')}
         </p>
       ) : (
-        <dl className="mb-4 grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface py-2 text-center">
+        <dl
+          className={`mb-4 grid divide-x divide-line rounded-xl border border-line bg-surface py-2 text-center ${sum.saving > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}
+        >
           <Stat label={t('income')} value={formatTHB(sum.income, lang, { compact: true })} />
           <Stat label={t('expense')} value={formatTHB(sum.expense, lang, { compact: true })} />
+          {sum.saving > 0 && <Stat label={t('savingType')} value={formatTHB(sum.saving, lang, { compact: true })} />}
           <Stat label={t('net')} value={formatTHB(sum.net, lang, { compact: true })} tone={sum.net < 0 ? 'bad' : undefined} />
         </dl>
       )}
@@ -106,6 +109,7 @@ export default function Transactions() {
             <option value="all">{t('all')}</option>
             <option value="income">{t('income')}</option>
             <option value="expense">{t('expense')}</option>
+            <option value="saving">{t('savingType')}</option>
             {accountsOn && <option value="transfer">{t('transfer_tab')}</option>}
           </select>
           <select
@@ -121,7 +125,7 @@ export default function Transactions() {
             {visibleCats.map((c) => (
               <option key={c.id} value={c.id}>
                 {categoryName(c, lang)}
-                {type === 'all' ? ` (${c.type === 'income' ? t('income') : t('expense')})` : ''}
+                {type === 'all' ? ` (${c.type === 'income' ? t('income') : c.type === 'saving' ? t('savingType') : t('expense')})` : ''}
               </option>
             ))}
           </select>

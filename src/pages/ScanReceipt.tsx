@@ -28,7 +28,7 @@ export default function ScanReceipt() {
   const [progress, setProgress] = useState(0)
   const [duplicate, setDuplicate] = useState<Duplicate & { ref?: string; state: ScanPrefill }>()
   const [sharedMsg, setSharedMsg] = useState<string>()
-  const [own, setOwn] = useState<{ amount?: number; fee?: ScanPrefill; asExpense: ScanPrefill }>()
+  const [own, setOwn] = useState<{ amount?: number; fee?: ScanPrefill; asExpense: ScanPrefill; asSaving: ScanPrefill }>()
   const [params, setParams] = useSearchParams()
 
   // Photos shared to the app (Android share sheet) arrive via the service worker.
@@ -67,10 +67,12 @@ export default function ScanReceipt() {
       // Without accounts, money moved between my own accounts is not recorded.
       if (!ctx.accountsEnabled && draft.mode === 'transfer') {
         const fee = feeOnlyDraft(draft, ctx.categories.find((c) => c.key === 'fee')?.id, t('own_feeMerchant'))
+        const savingCat = ctx.categories.find((c) => c.type === 'saving')?.id
         setOwn({
           amount: draft.amount,
           fee: fee ? draftToScanState(fee, stored, hasOwner) : undefined,
           asExpense: draftToScanState({ ...draft, mode: 'expense', fee: undefined }, stored, hasOwner),
+          asSaving: draftToScanState({ ...draft, mode: 'saving', fee: undefined, categoryId: savingCat }, stored, hasOwner),
         })
         setPhase('own')
         return
@@ -152,6 +154,10 @@ export default function ScanReceipt() {
               {t('own_saveFee', { amount: formatTHB(own.fee.prefill.amount ?? 0, lang) })}
             </button>
           )}
+          {/* Moving my money into an investment or emergency account is saving. */}
+          <button type="button" className={`${btnSecondary} w-full`} onClick={() => openForm(own.asSaving)}>
+            {t('own_asSaving')}
+          </button>
           <div className="flex gap-3">
             <button
               type="button"

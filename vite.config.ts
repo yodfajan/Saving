@@ -20,12 +20,19 @@ export default defineConfig({
         short_name: 'Saving',
         description: 'Track income, expenses and savings. Scan receipts with OCR.',
         lang: 'th',
-        theme_color: '#047857',
-        background_color: '#f6f7f4',
+        theme_color: '#fbf9f6',
+        background_color: '#fbf9f6',
         display: 'standalone',
         // Relative so the installed app opens at the right place under any base path.
         start_url: './',
         scope: './',
+        // Android: lets you Share photos from the gallery / banking app straight into the app.
+        share_target: {
+          action: './share-target',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { files: [{ name: 'images', accept: ['image/*'] }] },
+        },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -33,7 +40,10 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ['share-target.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        // Opening the widget script in Safari must show the script, not the app.
+        navigateFallbackDenylist: [/\/scriptable\//],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         runtimeCaching: [
           {

@@ -3,7 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#047857" />
+    <meta name="theme-color" content="#fbf9f6" />
+    <script>
+      // Light by default; "same as phone" lets the dark theme follow the system setting.
+      try {
+        if (localStorage.getItem('saving.theme') === 'system') document.documentElement.dataset.theme = 'system'
+      } catch (e) {}
+    </script>
     <meta name="description" content="Track income, expenses and savings. Scan receipts with OCR." />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

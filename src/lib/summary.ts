@@ -23,6 +23,8 @@ export function lastNMonths(endMonth: string, n: number) {
 export interface MonthSummary {
   income: number
   expense: number
+  /** Put into investments, emergency fund or savings (not an expense) */
+  saving: number
   net: number
   /** net / income, or null when there is no income */
   savingRate: number | null
@@ -31,19 +33,24 @@ export interface MonthSummary {
 export function summarize(txs: Transaction[], month?: string): MonthSummary {
   let income = 0
   let expense = 0
+  let saving = 0
   for (const t of txs) {
     if (month && monthOf(t.date) !== month) continue
     if (t.type === 'income') income += t.amount
+    else if (t.type === 'saving') saving += t.amount
     else expense += t.amount
   }
   income = r2(income)
   expense = r2(expense)
+  saving = r2(saving)
+  // Saved = income minus spending. Money put into investments or the emergency fund is
+  // part of what was saved, not spending; `saving` shows how much of it was put aside.
   const net = r2(income - expense)
-  return { income, expense, net, savingRate: income > 0 ? net / income : null }
+  return { income, expense, saving, net, savingRate: income > 0 ? net / income : null }
 }
 
 export function monthlySeries(txs: Transaction[], months: string[]) {
-  const map = new Map(months.map((m) => [m, { month: m, income: 0, expense: 0 }]))
+  const map = new Map(months.map((m) => [m, { month: m, income: 0, expense: 0, saving: 0 }]))
   for (const t of txs) {
     const row = map.get(monthOf(t.date))
     if (!row) continue
@@ -51,7 +58,7 @@ export function monthlySeries(txs: Transaction[], months: string[]) {
   }
   return months.map((m) => {
     const row = map.get(m)!
-    return { month: m, income: r2(row.income), expense: r2(row.expense) }
+    return { month: m, income: r2(row.income), expense: r2(row.expense), saving: r2(row.saving) }
   })
 }
 

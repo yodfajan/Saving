@@ -27,7 +27,8 @@ export default function AddTransaction() {
   const state = useLocation().state as ScanPrefill | null
   const accountsOn = useAccountsEnabled()
   const p = params.get('type')
-  const requested: DraftMode = p === 'income' || p === 'transfer' || p === 'expense' ? p : state?.mode ?? 'expense'
+  const requested: DraftMode =
+    p === 'income' || p === 'transfer' || p === 'expense' || p === 'saving' ? p : state?.mode ?? 'expense'
   // Transfers exist only when accounts are turned on.
   const mode: DraftMode = requested === 'transfer' && !accountsOn ? 'expense' : requested
   const setMode = (m: DraftMode) => setParams({ type: m }, { replace: true, state })
@@ -66,6 +67,7 @@ export default function AddTransaction() {
           options={[
             { value: 'expense', label: t('expense') },
             { value: 'income', label: t('income') },
+            { value: 'saving', label: t('savingType') },
             ...(accountsOn ? [{ value: 'transfer' as const, label: t('transfer_tab') }] : []),
           ]}
         />

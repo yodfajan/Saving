@@ -73,6 +73,7 @@ export default function Analysis() {
       prevAvgDaily: prevDays.length ? before.expense / prevDays.length : 0,
       expenseCats,
       incomeCats: categoryTotals(txs, prevTxs, 'income'),
+      savingCats: categoryTotals(txs, prevTxs, 'saving'),
       weekdays,
       daily,
       monthHasData: daily.some((d) => d.income || d.expense),
@@ -102,7 +103,7 @@ export default function Analysis() {
   const maxWeekday = a.weekdays.reduce((m, w, i) => (w.avg > a.weekdays[m].avg ? i : m), 0)
   const monthLabel = formatMonth(endMonth, lang)
   const runningLabels: [string, string] = [formatMonth(endMonth, lang, 'short'), formatMonth(addMonths(endMonth, -1), lang, 'short')]
-  const yearHasData = a.year.some((m) => m.income || m.expense)
+  const yearHasData = a.year.some((m) => m.income || m.expense || m.saving)
 
   const renderTrend = (c: Category | undefined) => (
     <div className="mt-2 rounded-xl bg-surface-2 px-3 pb-2 pt-1">
@@ -157,6 +158,13 @@ export default function Analysis() {
             value={formatTHB(a.cur.expense, lang)}
             delta={hasPrev && <Delta change={pctChange(a.cur.expense, a.before.expense)} upIsGood={false} />}
           />
+          {(a.cur.saving > 0 || a.before.saving > 0) && (
+            <LedgerRow
+              label={t('savingType')}
+              value={formatTHB(a.cur.saving, lang)}
+              delta={hasPrev && <Delta change={pctChange(a.cur.saving, a.before.saving)} upIsGood />}
+            />
+          )}
           <LedgerRow
             label={t('savingRate')}
             value={a.cur.savingRate == null ? '-' : `${Math.round(a.cur.savingRate * 100)}%`}
@@ -223,6 +231,20 @@ export default function Analysis() {
                 catMap={catMap}
                 total={a.cur.expense}
                 upIsGood={false}
+                open={openCat}
+                onToggle={(id) => setOpenCat((v) => (v === id ? null : id))}
+                renderTrend={renderTrend}
+              />
+            </Section>
+          )}
+
+          {a.savingCats.length > 0 && (
+            <Section title={t('an_savingByCategory')} note={t('saving_hint')}>
+              <CategoryBars
+                rows={a.savingCats}
+                catMap={catMap}
+                total={a.cur.saving}
+                upIsGood
                 open={openCat}
                 onToggle={(id) => setOpenCat((v) => (v === id ? null : id))}
                 renderTrend={renderTrend}

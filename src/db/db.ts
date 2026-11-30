@@ -1,7 +1,8 @@
 import Dexie, { type EntityTable } from 'dexie'
-import { defaultAccount, defaultCategories } from './seed'
+import { CREDIT_CARD_CATEGORY, SAVING_CATEGORIES, defaultAccount, defaultCategories } from './seed'
 
-export type TxType = 'income' | 'expense'
+/** 'saving' is money put aside (investment, emergency fund): not income, not expense. */
+export type TxType = 'income' | 'expense' | 'saving'
 export type AccountKind = 'bank' | 'ewallet' | 'cash' | 'other'
 
 export interface Account {
@@ -152,6 +153,17 @@ export class SavingDB extends Dexie {
       transactions: '++id, type, date, categoryId, accountId, transferId, recurringId, createdAt',
       recurring: '++id, createdAt',
     })
+    this.version(5)
+      .stores({})
+      .upgrade(async (tx) => {
+        // Existing phones get the credit card and saving categories (skipped if a same-named one exists).
+        const cats = tx.table('categories')
+        const existing = (await cats.toArray()) as Category[]
+        const has = (c: Omit<Category, 'id'>) =>
+          existing.some((e) => (c.key && e.key === c.key) || (e.type === c.type && (e.nameEn === c.nameEn || e.nameTh === c.nameTh)))
+        const missing = [{ type: 'expense' as const, key: 'creditCard', ...CREDIT_CARD_CATEGORY }, ...SAVING_CATEGORIES].filter((c) => !has(c))
+        if (missing.length) await cats.bulkAdd(missing)
+      })
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(defaultCategories)
       tx.table('accounts').add({ ...defaultAccount, createdAt: Date.now() })

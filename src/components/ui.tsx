@@ -207,7 +207,7 @@ export const inputCls =
   'w-full min-h-12 rounded-xl border border-field bg-surface px-3 py-2.5 text-body text-ink placeholder:text-muted outline-none focus:border-brand focus:ring-2 focus:ring-brand/30'
 
 export const btnPrimary =
-  'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-body font-semibold text-brand-ink disabled:opacity-50'
+  'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-primary-line bg-primary px-4 py-3 text-body font-semibold text-primary-ink disabled:opacity-50'
 
 export const btnSecondary =
   'inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-field bg-surface px-4 py-3 text-body font-medium text-ink disabled:opacity-50'

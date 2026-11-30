@@ -126,7 +126,7 @@ export function dailyIncomeExpense(txs: Transaction[], month: string, today = to
   const rows = new Map(elapsedDays(p, today).map((d) => [d, { date: d, income: 0, expense: 0 }]))
   for (const t of txs) {
     const row = rows.get(t.date)
-    if (row) row[t.type] += t.amount
+    if (row && t.type !== 'saving') row[t.type] += t.amount
   }
   return [...rows.values()].map((r) => ({ ...r, income: r2(r.income), expense: r2(r.expense) }))
 }

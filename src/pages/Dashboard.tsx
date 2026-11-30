@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { AlertTriangle, ArrowLeftRight, Check, ChevronRight, Minus, Plus, ScanLine, Settings as SettingsIcon, Target } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, Check, ChevronRight, Minus, PiggyBank, Plus, ScanLine, Settings as SettingsIcon, Target } from 'lucide-react'
 import { AccountIcon, CategoryIcon, IconBadge, catColor } from '../components/icons'
 import DueRecurring from '../components/DueRecurring'
 import SafetyBanners from '../components/SafetyBanners'
@@ -118,11 +118,11 @@ export default function Dashboard() {
       {/* This month at a glance */}
       <section className="mb-6" aria-label={t('home_summary')}>
         <p className="flex items-center gap-1.5 text-label text-ink-2">
-          {sum.net >= 0 && sum.income > 0 && <span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--brand)' }} aria-hidden />}
+          {sum.net >= 0 && sum.income > 0 && <span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--kept)' }} aria-hidden />}
           {sum.net < 0 ? t('home_overspentLabel') : t('home_saved')}
         </p>
         <p className={`tabular text-figure font-bold ${sum.net < 0 ? 'text-bad' : ''}`}>{formatTHB(Math.abs(sum.net), lang)}</p>
-        <SpendBar income={sum.income} expense={sum.expense} />
+        <SpendBar income={sum.income} expense={sum.expense} saving={sum.saving} />
         <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-label">
           <div className="flex items-center gap-1.5">
             <dt className="text-ink-2">{t('income')}</dt>
@@ -136,6 +136,13 @@ export default function Dashboard() {
               {sum.income > 0 && <span className="font-normal text-muted"> ({pct(sum.expense / sum.income)})</span>}
             </dd>
           </div>
+          {sum.saving > 0 && (
+            <div className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--brand)' }} aria-hidden />
+              <dt className="text-ink-2">{t('savingType')}</dt>
+              <dd className="tabular font-semibold">{formatTHB(sum.saving, lang)}</dd>
+            </div>
+          )}
         </dl>
         {budget ? (
           <div className="mt-4">
@@ -158,9 +165,10 @@ export default function Dashboard() {
         <Link to="/scan" className={`${btnPrimary} w-full`}>
           <ScanLine size={20} aria-hidden /> {t('home_scan')}
         </Link>
-        <div className={`mt-2 grid gap-2 ${accountsOn ? 'grid-cols-3' : 'grid-cols-2'}`}>
+        <div className={`mt-2 grid gap-2 ${accountsOn ? 'grid-cols-2' : 'grid-cols-3'}`}>
           <QuickLink to="/add?type=expense" icon={<Minus size={16} />} label={t('expense')} />
           <QuickLink to="/add?type=income" icon={<Plus size={16} />} label={t('income')} />
+          <QuickLink to="/add?type=saving" icon={<PiggyBank size={16} />} label={t('savingType')} />
           {accountsOn && <QuickLink to="/add?type=transfer" icon={<ArrowLeftRight size={16} />} label={t('transfer_tab')} />}
         </div>
       </div>
@@ -258,15 +266,17 @@ export default function Dashboard() {
   )
 }
 
-/** Where this month's income went: spent vs kept, in one bar. */
-function SpendBar({ income, expense }: { income: number; expense: number }) {
+/** Where this month's income went: spent, put aside (saving / investment), and kept, in one bar. */
+function SpendBar({ income, expense, saving }: { income: number; expense: number; saving: number }) {
   const { t } = useI18n()
   if (income <= 0 && expense <= 0) return null
   const spent = income > 0 ? Math.min(1, expense / income) : 1
+  const aside = income > 0 ? Math.min(1 - spent, saving / income) : 0
   return (
     <div className="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={t('home_barLabel', { pct: pct(spent) })}>
-      {spent > 0 && <div className="h-full rounded-l-full" style={{ width: `${spent * 100}%`, background: 'var(--expense)' }} />}
-      {spent < 1 && <div className="h-full flex-1 rounded-r-full" style={{ background: 'var(--brand)' }} />}
+      {spent > 0 && <div className="h-full" style={{ width: `${spent * 100}%`, background: 'var(--expense)' }} />}
+      {aside > 0 && <div className="h-full" style={{ width: `${aside * 100}%`, background: 'var(--brand)' }} />}
+      {spent + aside < 1 && <div className="h-full flex-1" style={{ background: 'var(--kept)' }} />}
     </div>
   )
 }
