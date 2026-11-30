@@ -7,7 +7,7 @@ import TransactionRow from '../components/TransactionRow'
 import { MonthPicker, Page, SectionTitle, Segmented, btnPrimary, btnSecondary } from '../components/ui'
 import { db, type Category } from '../db/db'
 import { CategoryIcon, catColor } from '../components/icons'
-import { useI18n, type Lang } from '../i18n/I18nProvider'
+import { useI18n } from '../i18n/I18nProvider'
 import {
   biggestExpenses,
   buildInsights,
@@ -26,15 +26,12 @@ import {
   type Insight,
 } from '../lib/analysis'
 import { categoryName, formatMonth, formatTHB, todayISO } from '../lib/format'
+import { insightText, pctText, weekdayName } from '../lib/insightText'
 import { addMonths, monthlySeries, summarize } from '../lib/summary'
 
 type Span = '1' | '3' | '6' | '12'
 
-const pct = (x: number) => `${Math.round(Math.abs(x) * 100)}%`
-const locale = (lang: Lang) => (lang === 'th' ? 'th-TH' : 'en-GB')
-// 2026-11-01 is a Sunday, so day w of that week is weekday w.
-const weekdayName = (w: number, lang: Lang, style: 'short' | 'long') =>
-  new Intl.DateTimeFormat(locale(lang), { weekday: style }).format(new Date(2026, 10, 1 + w))
+const pct = pctText
 
 export default function Analysis() {
   const { t, lang } = useI18n()
@@ -433,43 +430,19 @@ function CategoryBars({
   )
 }
 
+const INSIGHT_ICON: Record<Insight['kind'], typeof Lightbulb> = {
+  saved: PiggyBank,
+  overspent: TrendingDown,
+  topCategory: Lightbulb,
+  categoryChange: TrendingUp,
+  weekday: CalendarDays,
+  fees: Receipt,
+}
+
 function InsightRow({ insight: ins, catMap }: { insight: Insight; catMap: Map<number, Category> }) {
   const { t, lang } = useI18n()
-  const cat = (id: number) => {
-    const c = catMap.get(id)
-    return categoryName(c, lang)
-  }
-  let Icon = Lightbulb
-  let text = ''
-  switch (ins.kind) {
-    case 'saved':
-      Icon = PiggyBank
-      text = t('ins_saved', { pct: pct(ins.rate), amount: formatTHB(ins.amount, lang) })
-      break
-    case 'overspent':
-      Icon = TrendingDown
-      text = t('ins_overspent', { amount: formatTHB(ins.amount, lang) })
-      break
-    case 'topCategory':
-      text = t('ins_topCategory', { cat: cat(ins.categoryId), pct: pct(ins.share) })
-      break
-    case 'categoryChange':
-      Icon = ins.change > 0 ? TrendingUp : TrendingDown
-      text = t(ins.change > 0 ? 'ins_categoryUp' : 'ins_categoryDown', {
-        cat: cat(ins.categoryId),
-        pct: pct(ins.change),
-        amount: formatTHB(Math.abs(ins.diff), lang),
-      })
-      break
-    case 'weekday':
-      Icon = CalendarDays
-      text = t('ins_weekday', { day: weekdayName(ins.weekday, lang, 'long') })
-      break
-    case 'fees':
-      Icon = Receipt
-      text = t('ins_fees', { amount: formatTHB(ins.amount, lang) })
-      break
-  }
+  const Icon = ins.kind === 'categoryChange' && ins.change < 0 ? TrendingDown : INSIGHT_ICON[ins.kind]
+  const text = insightText(ins, t, lang, catMap)
   return (
     <li className="flex gap-2">
       <Icon size={18} className="mt-0.5 shrink-0 text-brand" aria-hidden />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Download, FileJson, FileSpreadsheet, Plus, ShieldCheck, Smartphone, Sparkles, Trash2, Upload } from 'lucide-react'
-import { exportWidgetData } from '../lib/widget'
+import { exportWidgetData, importInbox } from '../lib/widget'
 import { getAiKey, maskKey, setAiKey, useAiEnabled } from '../lib/aiKey'
 import { CATEGORY_ICONS, CategoryIcon, IconBadge, catColor } from '../components/icons'
 import { useToast } from '../components/Toast'
@@ -312,17 +312,7 @@ function WidgetField() {
     if (hash === '#widget') ref.current?.scrollIntoView({ block: 'center' })
   }, [hash])
 
-  const labels = {
-    saved: t('home_saved'),
-    overspent: t('home_overspentLabel'),
-    income: t('income'),
-    expense: t('expense'),
-    saving: t('savingType'),
-    today: t('wg_today'),
-    budgetLeft: t('wg_budgetLeft'),
-    budgetOver: t('wg_budgetOver'),
-    updated: t('wg_updated'),
-  }
+  const inboxRef = useRef<HTMLInputElement>(null)
 
   return (
     <div id="widget" ref={ref}>
@@ -350,18 +340,41 @@ function WidgetField() {
         <li>{t('wg_step3')}</li>
         <li>{t('wg_step4')}</li>
       </ol>
-      <button
-        type="button"
-        className={btnPrimary}
-        onClick={async () => {
-          if (await exportWidgetData(lang, labels)) toast(t('wg_done'))
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={btnPrimary}
+          onClick={async () => {
+            if (await exportWidgetData(lang, t)) toast(t('wg_done'))
+          }}
+        >
+          <Smartphone size={18} aria-hidden /> {t('wg_update')}
+        </button>
+        <button type="button" className={btnSecondary} onClick={() => inboxRef.current?.click()}>
+          <Download size={18} aria-hidden /> {t('wg_import')}
+        </button>
+      </div>
+      <input
+        ref={inboxRef}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (!f) return
+          try {
+            const n = await importInbox(f)
+            toast(n ? t('wg_imported', { n }) : t('wg_importNone'))
+          } catch {
+            toast(t('wg_importBad'))
+          }
         }}
-      >
-        <Smartphone size={18} aria-hidden /> {t('wg_update')}
-      </button>
+      />
       <p className="mt-2 text-caption text-muted">
         {updated ? t('wg_last', { date: formatDate(todayISO(new Date(updated)), lang, 'long') }) : t('wg_never')}
       </p>
+      <p className="mt-1 text-caption text-muted">{t('wg_importHint')}</p>
     </div>
   )
 }
