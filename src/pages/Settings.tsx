@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { Download, FileJson, FileSpreadsheet, Plus, ShieldCheck, Trash2, Upload } from 'lucide-react'
-import { Card, Field, Page, SectionTitle, Segmented, btnSecondary, inputCls } from '../components/ui'
+import { CATEGORY_ICONS, CategoryIcon, IconBadge, catColor } from '../components/icons'
+import { useToast } from '../components/Toast'
+import { Card, Field, Hint, IconButton, Page, SectionTitle, Segmented, btnSecondary, inputCls } from '../components/ui'
 import { db, setSetting, type TxType } from '../db/db'
 import { PALETTE } from '../db/seed'
 import { useI18n, type Lang } from '../i18n/I18nProvider'
 import { categoryName } from '../lib/format'
 import { clearAll, exportCSV, exportJSON, importJSON } from '../lib/exportImport'
+import { deleteCategoryUndoable } from '../lib/undo'
 
 export default function Settings() {
   const { t, lang, setLang } = useI18n()
@@ -14,13 +18,14 @@ export default function Settings() {
   const [msg, setMsg] = useState<string>()
 
   return (
-    <Page title={t('set_title')}>
-      <div className="space-y-3">
+    <Page title={t('set_title')} back="/">
+      <div className="space-y-3 pb-4">
         <Card>
           <SectionTitle>{t('set_language')}</SectionTitle>
           <Segmented<Lang>
             value={lang}
             onChange={setLang}
+            label={t('set_language')}
             options={[
               { value: 'th', label: 'ไทย' },
               { value: 'en', label: 'English' },
@@ -29,11 +34,11 @@ export default function Settings() {
         </Card>
 
         <Card>
-          <BudgetField />
+          <OwnerNamesField />
         </Card>
 
         <Card>
-          <OwnerNamesField />
+          <BudgetField />
         </Card>
 
         <Card>
@@ -43,8 +48,8 @@ export default function Settings() {
 
         <Card>
           <SectionTitle>{t('set_data')}</SectionTitle>
-          <p className="mb-3 flex items-start gap-2 text-xs text-ink-2">
-            <ShieldCheck size={16} className="shrink-0 text-brand" aria-hidden /> {t('set_privacy')}
+          <p className="mb-3 flex items-start gap-2 text-label text-ink-2">
+            <ShieldCheck size={18} className="shrink-0 text-brand" aria-hidden /> {t('set_privacy')}
           </p>
           <div className="grid gap-2">
             <button type="button" className={btnSecondary} onClick={() => exportCSV(lang)}>
@@ -74,13 +79,13 @@ export default function Settings() {
               }}
             />
             {msg && (
-              <p className="flex items-center gap-2 text-sm text-ink-2" role="status">
+              <p className="flex items-center gap-2 text-label text-ink-2" role="status">
                 <FileJson size={16} aria-hidden /> {msg}
               </p>
             )}
             <button
               type="button"
-              className={`${btnSecondary} text-bad`}
+              className={`${btnSecondary} mt-4 text-bad`}
               onClick={async () => {
                 if (confirm(t('set_clearConfirm'))) await clearAll()
               }}
@@ -89,7 +94,7 @@ export default function Settings() {
             </button>
           </div>
         </Card>
-        <p className="pb-4 text-center text-xs text-muted">Saving v0.1.0</p>
+        <p className="text-center text-caption text-muted">Saving v0.2.0</p>
       </div>
     </Page>
   )
@@ -104,15 +109,15 @@ function BudgetField() {
   }, [stored])
 
   return (
-    <Field label={t('set_budget')} hint={<span className="mt-1 block text-xs text-muted">{t('set_budgetHint')}</span>}>
+    <Field label={t('set_budget')} hint={<Hint>{t('set_budgetHint')}</Hint>}>
       <input
         className={`${inputCls} tabular`}
         inputMode="decimal"
         placeholder="0.00"
         value={value}
         onChange={(e) => setValue(e.target.value.replace(/[^\d.]/g, ''))}
-        onBlur={() => {
-          const n = Number(value)
+        onBlur={(e) => {
+          const n = Number(e.currentTarget.value)
           void setSetting('monthlyBudget', n > 0 ? Math.round(n * 100) / 100 : undefined)
         }}
       />
@@ -122,38 +127,48 @@ function BudgetField() {
 
 function OwnerNamesField() {
   const { t } = useI18n()
+  const { hash } = useLocation()
+  const ref = useRef<HTMLTextAreaElement>(null)
   const stored = useLiveQuery(async () => ((await db.settings.get('ownerNames'))?.value as string[] | undefined) ?? [], [])
   const [value, setValue] = useState('')
   useEffect(() => {
     if (stored) setValue(stored.join('\n'))
   }, [stored])
+  // Opened from the "set your name" tip: bring the field into view.
+  useEffect(() => {
+    if (hash === '#owner') ref.current?.scrollIntoView({ block: 'center' })
+  }, [hash])
 
   return (
-    <Field label={t('set_owner')} hint={<span className="mt-1 block text-xs text-muted">{t('set_ownerHint')}</span>}>
-      <textarea
-        className={`${inputCls} min-h-20`}
-        rows={2}
-        placeholder="สมชาย ใจดี"
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onBlur={(e) =>
-          void setSetting(
-            'ownerNames',
-            e.currentTarget.value
-              .split('\n')
-              .map((s) => s.trim())
-              .filter(Boolean),
-          )
-        }
-      />
-    </Field>
+    <div id="owner">
+      <Field label={t('set_owner')} hint={<Hint>{t('set_ownerHint')}</Hint>}>
+        <textarea
+          ref={ref}
+          className={`${inputCls} min-h-20`}
+          rows={2}
+          placeholder="สมชาย ใจดี"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onBlur={(e) =>
+            void setSetting(
+              'ownerNames',
+              e.currentTarget.value
+                .split('\n')
+                .map((s) => s.trim())
+                .filter(Boolean),
+            )
+          }
+        />
+      </Field>
+    </div>
   )
 }
 
-const ICONS = ['🍜', '☕', '🚗', '🛍️', '🧾', '🏠', '💊', '🎬', '📚', '✈️', '🐶', '🎁', '💼', '📈', '💰', '📦']
+const ICONS = ['🍜', '☕', '🚗', '🛍️', '🧾', '🏠', '💊', '🎬', '📚', '✈️', '🐶', '🎁', '💼', '📈', '💰', '📦'].filter((i) => CATEGORY_ICONS[i])
 
 function CategoryManager() {
   const { t, lang } = useI18n()
+  const toast = useToast()
   const [type, setType] = useState<TxType>('expense')
   const [name, setName] = useState('')
   const [icon, setIcon] = useState(ICONS[0])
@@ -177,6 +192,7 @@ function CategoryManager() {
       <Segmented<TxType>
         value={type}
         onChange={setType}
+        label={t('set_categories')}
         options={[
           { value: 'expense', label: t('expense') },
           { value: 'income', label: t('income') },
@@ -184,24 +200,29 @@ function CategoryManager() {
       />
       <ul className="divide-y divide-line">
         {data?.map(({ c, count }) => (
-          <li key={c.id} className="flex items-center gap-3 py-2">
-            <span className="text-xl" aria-hidden>
-              {c.icon}
-            </span>
-            <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} aria-hidden />
-            <span className="flex-1">{categoryName(c, lang)}</span>
+          <li key={c.id} className="flex min-h-14 items-center gap-3">
+            <IconBadge color={catColor(c.color)} size={36}>
+              <CategoryIcon icon={c.icon} size={17} />
+            </IconBadge>
+            <span className="min-w-0 flex-1 truncate text-body">{categoryName(c, lang)}</span>
             {count > 0 ? (
-              <span className="text-xs text-muted">{t('set_inUse', { n: count })}</span>
+              <span className="text-caption text-muted">{t('set_inUse', { n: count })}</span>
             ) : (
-              <button type="button" className="p-1 text-muted" onClick={() => db.categories.delete(c.id!)} aria-label={t('form_delete')}>
-                <Trash2 size={16} />
-              </button>
+              <IconButton
+                label={`${t('form_delete')} ${categoryName(c, lang)}`}
+                onClick={async () => toast(t('toast_deleted'), { undo: await deleteCategoryUndoable(c.id!) })}
+              >
+                <Trash2 size={18} />
+              </IconButton>
             )}
           </li>
         ))}
       </ul>
-      <form onSubmit={add} className="space-y-2">
-        <div className="flex flex-wrap gap-1" role="radiogroup" aria-label={t('set_icon')}>
+      <form onSubmit={add} className="space-y-3 border-t border-line pt-4">
+        <span className="block text-label font-medium text-ink-2" id="icon-label">
+          {t('set_icon')}
+        </span>
+        <div className="grid grid-cols-6 gap-1.5" role="radiogroup" aria-labelledby="icon-label">
           {ICONS.map((i) => (
             <button
               type="button"
@@ -209,14 +230,22 @@ function CategoryManager() {
               role="radio"
               aria-checked={icon === i}
               onClick={() => setIcon(i)}
-              className={`h-9 w-9 rounded-lg text-lg ${icon === i ? 'bg-brand-soft ring-2 ring-brand' : 'bg-surface-2'}`}
+              className={`flex aspect-square min-h-11 items-center justify-center rounded-lg ${
+                icon === i ? 'bg-brand-soft text-brand ring-2 ring-brand' : 'bg-surface-2 text-ink-2'
+              }`}
             >
-              {i}
+              <CategoryIcon icon={i} size={18} />
             </button>
           ))}
         </div>
         <div className="flex gap-2">
-          <input className={inputCls} placeholder={t('set_newCategory')} value={name} onChange={(e) => setName(e.target.value)} />
+          <input
+            className={inputCls}
+            placeholder={t('set_newCategory')}
+            aria-label={t('set_newCategory')}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
           <button type="submit" className={`${btnSecondary} shrink-0`} disabled={!name.trim()} aria-label={t('set_add')}>
             <Plus size={18} aria-hidden />
           </button>

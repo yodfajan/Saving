@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom'
-import { Home, List, Plus, Target, Wallet } from 'lucide-react'
+import { ChartPie, Home, List, Plus, Wallet } from 'lucide-react'
 import { useI18n } from '../i18n/I18nProvider'
 
 export default function BottomNav() {
@@ -9,33 +9,30 @@ export default function BottomNav() {
       to={to}
       end={to === '/' || to === '/transactions'}
       className={({ isActive }) =>
-        `flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${isActive ? 'text-brand font-semibold' : 'text-muted'}`
+        `flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-caption ${isActive ? 'font-semibold text-brand' : 'text-ink-2'}`
       }
     >
-      <Icon size={22} strokeWidth={2} aria-hidden />
+      <Icon size={22} strokeWidth={1.9} aria-hidden />
       {label}
     </NavLink>
   )
   return (
     <nav
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+      aria-label={t('nav_main')}
     >
       <div className="mx-auto flex max-w-lg items-end px-2">
         {item('/', t('nav_home'), Home)}
-        {item('/transactions', t('nav_transactions'), List)}
-        <NavLink
-          to="/add"
-          aria-label={t('nav_add')}
-          className="-mt-5 flex flex-1 flex-col items-center gap-0.5 pb-2 text-[11px] text-muted"
-        >
-          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-ink shadow-lg">
-            <Plus size={26} strokeWidth={2.5} aria-hidden />
+        {item('/analysis', t('nav_analysis'), ChartPie)}
+        <NavLink to="/add" className="-mt-4 flex flex-1 flex-col items-center gap-0.5 pb-1.5 text-caption text-ink-2">
+          <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-brand-ink shadow-md" aria-hidden>
+            <Plus size={26} strokeWidth={2.5} />
           </span>
           {t('nav_add')}
         </NavLink>
+        {item('/transactions', t('nav_transactions'), List)}
         {item('/accounts', t('nav_accounts'), Wallet)}
-        {item('/goals', t('nav_goals'), Target)}
       </div>
     </nav>
   )

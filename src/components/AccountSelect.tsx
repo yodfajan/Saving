@@ -1,5 +1,5 @@
 import type { Account } from '../db/db'
-import { KIND_ICON } from '../db/seed'
+import { AccountIcon } from './icons'
 import { useI18n } from '../i18n/I18nProvider'
 import { formatTHB } from '../lib/format'
 
@@ -17,8 +17,8 @@ export default function AccountSelect({ label, accounts, balances, value, onChan
   const { lang } = useI18n()
   return (
     <div role="radiogroup" aria-label={label}>
-      <span className="mb-1 block text-sm font-medium text-ink-2">{label}</span>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
+      <span className="mb-1 block text-label font-medium text-ink-2">{label}</span>
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
         {accounts.map((a) => {
           const selected = value === a.id
           const disabled = disabledId === a.id
@@ -30,17 +30,15 @@ export default function AccountSelect({ label, accounts, balances, value, onChan
               aria-checked={selected}
               disabled={disabled}
               onClick={() => onChange(a.id!)}
-              className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm disabled:opacity-35 ${
+              className={`flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left text-label disabled:opacity-35 ${
                 selected ? 'border-brand bg-brand-soft font-semibold' : 'border-line bg-surface'
               }`}
             >
-              <span className="text-lg" aria-hidden>
-                {KIND_ICON[a.kind]}
-              </span>
+              <AccountIcon kind={a.kind} size={20} className={selected ? 'text-brand' : 'text-ink-2'} />
               <span>
                 <span className="block max-w-36 truncate">{a.name}</span>
                 {balances && (
-                  <span className="tabular block text-xs font-normal text-muted">{formatTHB(balances.get(a.id!) ?? 0, lang)}</span>
+                  <span className="tabular block text-caption font-normal text-muted">{formatTHB(balances.get(a.id!) ?? 0, lang)}</span>
                 )}
               </span>
             </button>

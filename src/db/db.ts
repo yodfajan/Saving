@@ -30,6 +30,8 @@ export interface Transfer {
   ocrText?: string
   /** Transaction reference printed on the slip, used to skip duplicates */
   slipRef?: string
+  /** Fingerprint of the original photo, used to skip duplicates */
+  imageHash?: string
   createdAt: number
 }
 
@@ -50,6 +52,8 @@ export interface Transaction {
   transferId?: number
   /** Transaction reference printed on the slip, used to skip duplicates */
   slipRef?: string
+  /** Fingerprint of the original photo, used to skip duplicates */
+  imageHash?: string
   createdAt: number
 }
 

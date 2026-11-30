@@ -3,14 +3,14 @@ import { useNavigate } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { AlertTriangle, CheckCircle2, Loader2 } from 'lucide-react'
 import { db, type TxType } from '../db/db'
-import { KIND_ICON } from '../db/seed'
 import { useI18n } from '../i18n/I18nProvider'
 import { analyzeImage } from '../ocr/analyze'
 import { categoryName, round2, todayISO } from '../lib/format'
-import { findBySlipRef, loadClassifyContext, saveDraft, type SavedRef } from '../lib/slipStore'
+import { findDuplicate, loadClassifyContext, saveDraft } from '../lib/slipStore'
 import type { Draft, DraftMode } from '../lib/slips'
 import { useAccounts } from '../lib/useAccounts'
-import { Page, ProgressBar, Segmented, btnPrimary, btnSecondary, inputCls } from './ui'
+import { useToast } from './Toast'
+import { Page, ProgressBar, Segmented, btnPrimary, inputCls } from './ui'
 
 interface Item {
   file: File
@@ -18,11 +18,29 @@ interface Item {
   status: 'waiting' | 'reading' | 'done' | 'error'
   draft?: Draft
   stored?: Blob
-  dup?: SavedRef
+  /** exact: already saved; similar: same amount and date saved; batch: same photo/slip earlier in this batch */
+  dup?: 'exact' | 'similar' | 'batch'
   include: boolean
 }
 
-const small = `${inputCls} py-2 text-sm`
+const small = `${inputCls} text-label`
+
+/** Small preview so 30 phone photos don't sit decoded in memory at full size. */
+async function makeThumb(file: File): Promise<string> {
+  try {
+    const bmp = await createImageBitmap(file)
+    const scale = 160 / Math.max(bmp.width, bmp.height)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bmp.width * scale)
+    canvas.height = Math.round(bmp.height * scale)
+    canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
+    bmp.close()
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.7))
+    return blob ? URL.createObjectURL(blob) : ''
+  } catch {
+    return ''
+  }
+}
 
 function isValid(d?: Draft) {
   if (!d || !(Number(d.amount) > 0) || !d.date) return false
@@ -34,25 +52,36 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
   const navigate = useNavigate()
   const { accounts } = useAccounts()
   const categories = useLiveQuery(() => db.categories.toArray(), []) ?? []
-  const [items, setItems] = useState<Item[]>(() =>
-    files.map((file) => ({ file, url: URL.createObjectURL(file), status: 'waiting', include: false })),
-  )
+  const toast = useToast()
+  const [items, setItems] = useState<Item[]>(() => files.map((file) => ({ file, url: '', status: 'waiting', include: false })))
   const [saving, setSaving] = useState(false)
   const started = useRef(false)
+  const urls = useRef<string[]>([])
 
-  useEffect(() => () => items.forEach((i) => URL.revokeObjectURL(i.url)), []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => urls.current.forEach((u) => u && URL.revokeObjectURL(u)), [])
 
   // Read the slips one by one on the device.
   useEffect(() => {
     if (started.current) return
     started.current = true
     void (async () => {
+      for (let i = 0; i < files.length; i++) {
+        const url = await makeThumb(files[i])
+        urls.current.push(url)
+        setItems((all) => all.map((it, k) => (k === i ? { ...it, url } : it)))
+      }
+    })()
+    void (async () => {
       const ctx = await loadClassifyContext()
+      const seen = new Set<string>()
       for (let i = 0; i < files.length; i++) {
         setItems((all) => all.map((it, k) => (k === i ? { ...it, status: 'reading' } : it)))
         try {
           const { draft, stored } = await analyzeImage(files[i], ctx)
-          const dup = await findBySlipRef(draft.slipRef)
+          const keys = [draft.imageHash && `h:${draft.imageHash}`, draft.slipRef && `r:${draft.slipRef}`].filter(Boolean) as string[]
+          const inBatch = keys.some((k) => seen.has(k))
+          keys.forEach((k) => seen.add(k))
+          const dup: Item['dup'] = inBatch ? 'batch' : (await findDuplicate(draft))?.level
           const d = { ...draft, date: draft.date ?? todayISO() }
           setItems((all) => all.map((it, k) => (k === i ? { ...it, status: 'done', draft: d, stored, dup, include: !dup && isValid(d) } : it)))
         } catch (err) {
@@ -102,12 +131,19 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
     for (const it of toSave) {
       await saveDraft({ ...it.draft!, amount: round2(Number(it.draft!.amount)) }, it.stored)
     }
+    toast(t('batch_saved', { n: toSave.length }))
     navigate('/transactions', { replace: true })
+  }
+
+  function cancel() {
+    const read = items.filter((i) => i.status === 'done').length
+    if (read && !confirm(t('batch_discard', { n: read }))) return
+    onCancel()
   }
 
   const accountOptions = accounts.map((a) => (
     <option key={a.id} value={a.id}>
-      {KIND_ICON[a.kind]} {a.name}
+      {a.name}
     </option>
   ))
   const accSelect = (value: number | undefined, onChange: (id: number) => void, label: string) => (
@@ -120,10 +156,17 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
   )
 
   return (
-    <Page title={t('batch_title')}>
+    <Page
+      title={t('batch_title')}
+      action={
+        <button type="button" className="min-h-11 rounded-lg px-3 text-label font-medium text-ink-2" onClick={cancel} disabled={saving}>
+          {t('goal_cancel')}
+        </button>
+      }
+    >
       {done < items.length && (
         <div className="mb-3 space-y-2" role="status" aria-live="polite">
-          <p className="flex items-center gap-2 text-sm font-medium">
+          <p className="flex items-center gap-2 text-label font-medium">
             <Loader2 size={16} className="animate-spin" aria-hidden />
             {t('batch_reading', { done: done + 1, total: items.length })}
           </p>
@@ -131,16 +174,36 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
         </div>
       )}
 
+      {items.some((i) => i.dup) && (
+        <p className="mb-3 flex items-center gap-2 rounded-xl bg-warn-soft p-3 text-label" role="status">
+          <AlertTriangle size={16} className="shrink-0" aria-hidden />
+          {t('batch_skipped', { n: items.filter((i) => i.dup).length })}
+        </p>
+      )}
+
       <div className="space-y-3 pb-28">
         {items.map((it, i) => {
           const d = it.draft
           return (
-            <section key={it.url} className="rounded-2xl border border-line bg-surface p-3">
+            <section key={i} className="rounded-2xl border border-line bg-surface p-3" aria-label={t('batch_item', { n: i + 1 })}>
               <div className="flex gap-3">
-                <a href={it.url} target="_blank" rel="noreferrer" className="shrink-0">
-                  <img src={it.url} alt="" className="h-20 w-14 rounded-lg border border-line object-cover" />
-                </a>
-                <div className="min-w-0 flex-1 space-y-1 text-sm">
+                <button
+                  type="button"
+                  className="shrink-0"
+                  aria-label={t('batch_openPhoto', { n: i + 1 })}
+                  onClick={() => {
+                    const u = URL.createObjectURL(it.file)
+                    window.open(u, '_blank')
+                    setTimeout(() => URL.revokeObjectURL(u), 60_000)
+                  }}
+                >
+                  {it.url ? (
+                    <img src={it.url} alt="" className="h-20 w-14 rounded-lg border border-line object-cover" />
+                  ) : (
+                    <span className="block h-20 w-14 rounded-lg bg-surface-2" />
+                  )}
+                </button>
+                <div className="min-w-0 flex-1 space-y-1 text-label">
                   {it.status === 'waiting' && <p className="text-muted">...</p>}
                   {it.status === 'reading' && (
                     <p className="flex items-center gap-1 text-ink-2">
@@ -151,11 +214,11 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
                   {d && (
                     <>
                       <p className="truncate font-medium">{d.merchant || (d.isSlip ? t('slip_read') : t('form_receipt'))}</p>
-                      <div className="flex flex-wrap gap-1 text-xs">
+                      <div className="flex flex-wrap gap-1 text-caption">
                         {it.dup && (
                           <span className="rounded-full bg-warn-soft px-2 py-0.5">
-                            <AlertTriangle size={11} className="mr-1 inline" aria-hidden />
-                            {t('batch_dup')}
+                            <AlertTriangle size={12} className="mr-1 inline" aria-hidden />
+                            {it.dup === 'exact' ? t('batch_dup') : it.dup === 'similar' ? t('batch_similar') : t('batch_sameBatch')}
                           </span>
                         )}
                         {d.isSlip && !d.sure.mode && <span className="rounded-full bg-warn-soft px-2 py-0.5">{t('batch_check')}</span>}
@@ -164,7 +227,7 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
                   )}
                 </div>
                 {d && (
-                  <label className="flex shrink-0 flex-col items-center gap-1 text-xs text-ink-2">
+                  <label className="flex min-h-11 min-w-11 shrink-0 flex-col items-center justify-center gap-1 text-caption text-ink-2">
                     <input
                       type="checkbox"
                       className="h-5 w-5 accent-[var(--brand)]"
@@ -181,6 +244,7 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
                   <Segmented<DraftMode>
                     value={d.mode}
                     onChange={(m) => setMode(i, m)}
+                    label={t('form_type')}
                     options={[
                       { value: 'expense', label: t('expense') },
                       { value: 'income', label: t('income') },
@@ -224,7 +288,7 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
                           .filter((c) => c.type === d.mode)
                           .map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.icon} {categoryName(c, lang)}
+                              {categoryName(c, lang)}
                             </option>
                           ))}
                       </select>
@@ -245,13 +309,10 @@ export default function BatchScan({ files, onCancel }: { files: File[]; onCancel
       </div>
 
       <div
-        className="fixed inset-x-0 bottom-16 z-10 mx-auto flex max-w-lg gap-3 border-t border-line bg-page/95 px-4 py-3 backdrop-blur"
-        style={{ marginBottom: 'env(safe-area-inset-bottom)' }}
+        className="fixed inset-x-0 z-10 mx-auto max-w-lg border-t border-line bg-page px-4 py-3"
+        style={{ bottom: 'calc(64px + env(safe-area-inset-bottom))' }}
       >
-        <button type="button" className={`${btnSecondary} flex-1`} onClick={onCancel} disabled={saving}>
-          {t('goal_cancel')}
-        </button>
-        <button type="button" className={`${btnPrimary} flex-[2]`} onClick={saveAll} disabled={saving || !toSave.length}>
+        <button type="button" className={`${btnPrimary} w-full`} onClick={saveAll} disabled={saving || !toSave.length}>
           {toSave.length ? (
             <>
               <CheckCircle2 size={18} aria-hidden /> {t('batch_save', { n: toSave.length })}

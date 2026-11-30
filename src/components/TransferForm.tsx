@@ -8,12 +8,12 @@ import { formatTHB, round2, todayISO } from '../lib/format'
 import { saveTransfer } from '../lib/transfers'
 import { useAccounts } from '../lib/useAccounts'
 import AccountSelect from './AccountSelect'
-import { Field, btnPrimary, btnSecondary, inputCls } from './ui'
+import { Field, Hint, btnPrimary, btnSecondary, inputCls } from './ui'
 
 interface Props {
   /** A saved transfer to edit, or a partial prefill (e.g. from a scanned slip) */
   initial?: Partial<Transfer>
-  onSaved: (id: number) => void
+  onSaved: (id: number, isNew: boolean) => void
   onDelete?: () => void
 }
 
@@ -72,20 +72,21 @@ export default function TransferForm({ initial, onSaved, onDelete }: Props) {
       receiptImage,
       ocrText: initial?.ocrText,
       slipRef: initial?.slipRef,
+      imageHash: initial?.imageHash,
       createdAt: initial?.createdAt ?? Date.now(),
     })
-    onSaved(id)
+    onSaved(id, initial?.id == null)
   }
 
   return (
-    <form onSubmit={save} className="space-y-4" noValidate>
+    <form onSubmit={save} className="space-y-5" noValidate>
       <Field label={t('form_amount')}>
         <input
-          className={`${inputCls} tabular text-2xl font-bold`}
+          className={`${inputCls} tabular text-heading font-bold`}
           inputMode="decimal"
+          enterKeyHint="done"
           placeholder="0.00"
           value={amount}
-          autoFocus={initial?.amount == null}
           onChange={(e) => setAmount(e.target.value.replace(/[^\d.,]/g, ''))}
         />
       </Field>
@@ -101,7 +102,7 @@ export default function TransferForm({ initial, onSaved, onDelete }: Props) {
       <div className="flex justify-center">
         <button
           type="button"
-          className="flex items-center gap-1 rounded-full border border-line bg-surface px-3 py-1.5 text-sm text-ink-2"
+          className="flex min-h-11 items-center gap-1.5 rounded-full border border-field bg-surface px-4 text-label text-ink-2"
           onClick={() => {
             setFromId(toId)
             setToId(fromId)
@@ -112,7 +113,7 @@ export default function TransferForm({ initial, onSaved, onDelete }: Props) {
       </div>
       <AccountSelect label={t('tr_to')} accounts={accounts} balances={balances} value={toId} disabledId={fromId} onChange={setToId} />
 
-      <Field label={t('tr_fee')} hint={<span className="mt-1 block text-xs text-muted">{t('tr_feeHint')}</span>}>
+      <Field label={t('tr_fee')} hint={<Hint>{t('tr_feeHint')}</Hint>}>
         <input
           className={`${inputCls} tabular`}
           inputMode="decimal"
@@ -122,7 +123,7 @@ export default function TransferForm({ initial, onSaved, onDelete }: Props) {
         />
       </Field>
       {feeValue > 0 && amountValue > 0 && fromId != null && (
-        <p className="tabular rounded-xl bg-warn-soft p-3 text-sm" role="status">
+        <p className="tabular rounded-xl bg-warn-soft p-3 text-label" role="status">
           {t('tr_totalOut', { amount: formatTHB(amountValue + feeValue, lang), account: byId.get(fromId)?.name ?? '' })}
         </p>
       )}
@@ -137,23 +138,29 @@ export default function TransferForm({ initial, onSaved, onDelete }: Props) {
       </div>
 
       {imageUrl && (
-        <div className="relative w-fit">
-          <a href={imageUrl} target="_blank" rel="noreferrer">
+        <div className="relative w-fit pt-2 pr-2">
+          <a href={imageUrl} target="_blank" rel="noreferrer" aria-label={t('form_openPhoto')}>
             <img src={imageUrl} alt={t('form_receipt')} className="max-h-40 rounded-xl border border-line" />
           </a>
           <button
             type="button"
             onClick={() => setReceiptImage(undefined)}
-            className="absolute -top-2 -right-2 rounded-full bg-ink p-1 text-page"
+            className="absolute -top-2 -right-2 flex h-11 w-11 items-center justify-center"
             aria-label={t('form_remove')}
           >
-            <X size={14} />
+            <span className="flex h-7 w-7 items-center justify-center rounded-full bg-ink text-page shadow">
+              <X size={16} />
+            </span>
           </button>
         </div>
       )}
 
-      <p className="rounded-xl bg-surface-2 p-3 text-xs text-ink-2">{t('acc_total_hint')}</p>
-      {error && <p className="text-sm font-medium text-bad">{error}</p>}
+      <p className="text-caption text-muted">{t('acc_total_hint')}</p>
+      {error && (
+        <p className="text-label font-medium text-bad" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className="flex gap-3 pt-2">
         {onDelete && (

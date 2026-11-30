@@ -3,7 +3,7 @@ import { db, type Account, type AccountKind } from '../db/db'
 import { ACCOUNT_PRESETS, PALETTE } from '../db/seed'
 import { useI18n } from '../i18n/I18nProvider'
 import { round2 } from '../lib/format'
-import { Field, Segmented, btnPrimary, btnSecondary, inputCls } from './ui'
+import { Field, Hint, Segmented, btnPrimary, btnSecondary, inputCls } from './ui'
 
 interface Props {
   initial?: Account
@@ -56,14 +56,15 @@ export default function AccountForm({ initial, colorIndex = 0, onDone }: Props) 
       </Field>
       {presets.length > 0 && (
         <div>
-          <span className="mb-1 block text-xs text-muted">{t('acc_suggest')}</span>
+          <span className="mb-1 block text-caption text-muted">{t('acc_suggest')}</span>
           <div className="flex flex-wrap gap-1.5">
             {presets.map((p) => (
               <button
                 type="button"
                 key={p}
                 onClick={() => setName(p)}
-                className={`rounded-full border px-3 py-1 text-sm ${name === p ? 'border-brand bg-brand-soft' : 'border-line bg-surface'}`}
+                aria-pressed={name === p}
+                className={`min-h-11 rounded-full border px-3.5 text-label ${name === p ? 'border-brand bg-brand-soft' : 'border-field bg-surface'}`}
               >
                 {p}
               </button>
@@ -71,7 +72,7 @@ export default function AccountForm({ initial, colorIndex = 0, onDone }: Props) 
           </div>
         </div>
       )}
-      <Field label={t('acc_opening')} hint={<span className="mt-1 block text-xs text-muted">{t('acc_openingHint')}</span>}>
+      <Field label={t('acc_opening')} hint={<Hint>{t('acc_openingHint')}</Hint>}>
         <input
           className={`${inputCls} tabular`}
           inputMode="decimal"
@@ -81,7 +82,7 @@ export default function AccountForm({ initial, colorIndex = 0, onDone }: Props) 
         />
       </Field>
       {kind !== 'cash' && (
-        <Field label={t('acc_slipDigits')} hint={<span className="mt-1 block text-xs text-muted">{t('acc_slipDigitsHint')}</span>}>
+        <Field label={t('acc_slipDigits')} hint={<Hint>{t('acc_slipDigitsHint')}</Hint>}>
           <input
             className={`${inputCls} tabular`}
             inputMode="numeric"

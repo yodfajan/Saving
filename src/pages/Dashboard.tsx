@@ -1,168 +1,271 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { ArrowDownCircle, ArrowLeftRight, ArrowUpCircle, ScanLine, Settings as SettingsIcon } from 'lucide-react'
-import { KIND_ICON } from '../db/seed'
-import { useAccounts } from '../lib/useAccounts'
-import { CategoryDonut, TrendChart } from '../components/Charts'
+import { AlertTriangle, ArrowLeftRight, Check, ChevronRight, Minus, Plus, ScanLine, Settings as SettingsIcon, Target } from 'lucide-react'
+import { AccountIcon, CategoryIcon, IconBadge, catColor } from '../components/icons'
 import TransactionRow from '../components/TransactionRow'
-import { Card, MonthPicker, ProgressBar, SectionTitle } from '../components/ui'
-import { db } from '../db/db'
+import { MonthPicker, ProgressBar, SectionTitle, btnPrimary, linkCls } from '../components/ui'
+import { db, setSetting } from '../db/db'
 import { useI18n } from '../i18n/I18nProvider'
-import { formatTHB, todayISO } from '../lib/format'
+import { categoryName, formatTHB, todayISO } from '../lib/format'
 import { goalProgress } from '../lib/goals'
-import { expenseByCategory, lastNMonths, monthlySeries, summarize } from '../lib/summary'
+import { expenseByCategory, summarize } from '../lib/summary'
+import { useAccounts } from '../lib/useAccounts'
+
+const pct = (x: number) => `${Math.round(x * 100)}%`
 
 export default function Dashboard() {
   const { t, lang } = useI18n()
   const [month, setMonth] = useState(todayISO().slice(0, 7))
-  const months = lastNMonths(month, 6)
   const acc = useAccounts()
 
-  const txs = useLiveQuery(
-    () => db.transactions.where('date').between(`${months[0]}-01`, `${month}-31`, true, true).toArray(),
-    [month],
-  )
+  const txs = useLiveQuery(() => db.transactions.where('date').between(`${month}-01`, `${month}-31`, true, true).toArray(), [month])
   const recent = useLiveQuery(() => db.transactions.orderBy('date').reverse().limit(5).toArray(), [])
+  const hasAny = useLiveQuery(async () => (await db.transactions.count()) > 0, [])
   const categories = useLiveQuery(() => db.categories.toArray(), [])
-  const budget = useLiveQuery(async () => (await db.settings.get('monthlyBudget'))?.value as number | undefined, [])
+  const settings = useLiveQuery(async () => {
+    const [budget, owner, dismissed] = await Promise.all([
+      db.settings.get('monthlyBudget'),
+      db.settings.get('ownerNames'),
+      db.settings.get('onboardingDismissed'),
+    ])
+    return {
+      budget: budget?.value as number | undefined,
+      hasOwner: ((owner?.value as string[] | undefined) ?? []).length > 0,
+      dismissed: !!dismissed?.value,
+    }
+  }, [])
   const goals = useLiveQuery(async () => {
     const [gs, cs] = await Promise.all([db.goals.toArray(), db.goalContributions.toArray()])
     return gs.map((g) => ({ goal: g, progress: goalProgress(g, cs.filter((c) => c.goalId === g.id)) }))
   }, [])
 
   const catMap = useMemo(() => new Map((categories ?? []).map((c) => [c.id!, c])), [categories])
-  const all = txs ?? []
-  const sum = summarize(all, month)
-  const series = monthlySeries(all, months)
-  const byCat = expenseByCategory(all, month)
-  const hasAny = (recent?.length ?? 0) > 0
+  const sum = summarize(txs ?? [])
+  const topSpend = expenseByCategory(txs ?? [], month).slice(0, 3)
+  const budget = settings?.budget
+
+  const steps = [
+    { done: acc.accounts.length > 1, to: '/accounts?new=1', title: t('ob_accounts'), hint: t('ob_accountsHint') },
+    { done: !!settings?.hasOwner, to: '/settings#owner', title: t('ob_name'), hint: t('ob_nameHint') },
+    { done: !!hasAny, to: '/scan', title: t('ob_first'), hint: t('ob_firstHint') },
+  ]
+  const showSetup = settings && acc.loaded && hasAny !== undefined && !settings.dismissed && steps.some((s) => !s.done)
 
   return (
-    <main className="px-4 pt-5">
-      <header className="mb-4">
-        <div className="flex items-center justify-between">
-          <p className="text-xs text-muted">{t('appName')}</p>
-          <Link to="/settings" className="-mr-2 rounded-full p-2 text-ink-2" aria-label={t('nav_settings')}>
-            <SettingsIcon size={20} />
-          </Link>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-xl font-bold">{t('dash_greeting')}</h1>
-          <MonthPicker month={month} onChange={setMonth} />
-        </div>
+    <main className="px-4 pt-3">
+      <header className="mb-2 flex min-h-12 items-center justify-between">
+        <MonthPicker month={month} onChange={setMonth} as="title" />
+        <Link
+          to="/settings"
+          className="-mr-2 inline-flex h-11 w-11 items-center justify-center rounded-full text-ink-2 hover:bg-surface-2"
+          aria-label={t('nav_settings')}
+          title={t('nav_settings')}
+        >
+          <SettingsIcon size={21} />
+        </Link>
       </header>
 
-      <Card className="mb-3 bg-brand-soft">
-        <p className="text-sm text-ink-2">{t('net')}</p>
-        <p className={`tabular text-3xl font-bold ${sum.net < 0 ? 'text-bad' : 'text-ink'}`}>{formatTHB(sum.net, lang)}</p>
-        <div className="mt-3 grid grid-cols-3 gap-2 text-sm">
-          <div>
-            <p className="text-xs text-ink-2">{t('income')}</p>
-            <p className="tabular font-semibold">{formatTHB(sum.income, lang)}</p>
+      {showSetup && (
+        <section className="mb-6 rounded-2xl border border-line bg-surface p-4" aria-labelledby="setup-title">
+          <div className="mb-1 flex items-center justify-between">
+            <h2 id="setup-title" className="text-body font-semibold">
+              {t('ob_title')}
+            </h2>
+            <span className="text-caption text-muted">{t('ob_progress', { n: steps.filter((s) => s.done).length })}</span>
           </div>
-          <div>
-            <p className="text-xs text-ink-2">{t('expense')}</p>
-            <p className="tabular font-semibold">{formatTHB(sum.expense, lang)}</p>
+          <ol className="divide-y divide-line">
+            {steps.map((s, i) => (
+              <li key={i}>
+                <Link to={s.to} className="flex min-h-14 items-center gap-3 py-2">
+                  <span
+                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-caption font-semibold ${
+                      s.done ? 'bg-good text-surface' : 'border border-field text-ink-2'
+                    }`}
+                    aria-hidden
+                  >
+                    {s.done ? <Check size={16} /> : i + 1}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className={`block text-body ${s.done ? 'text-muted line-through' : 'font-medium'}`}>{s.title}</span>
+                    {!s.done && <span className="block text-caption text-muted">{s.hint}</span>}
+                    {s.done && <span className="sr-only">{t('ob_done')}</span>}
+                  </span>
+                  {!s.done && <ChevronRight size={18} className="text-muted" aria-hidden />}
+                </Link>
+              </li>
+            ))}
+          </ol>
+          <button type="button" className={`${linkCls} text-ink-2`} onClick={() => void setSetting('onboardingDismissed', true)}>
+            {t('ob_hide')}
+          </button>
+        </section>
+      )}
+
+      {/* This month at a glance */}
+      <section className="mb-6" aria-label={t('home_summary')}>
+        <p className="flex items-center gap-1.5 text-label text-ink-2">
+          {sum.net >= 0 && sum.income > 0 && <span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--brand)' }} aria-hidden />}
+          {sum.net < 0 ? t('home_overspentLabel') : t('home_saved')}
+        </p>
+        <p className={`tabular text-figure font-bold ${sum.net < 0 ? 'text-bad' : ''}`}>{formatTHB(Math.abs(sum.net), lang)}</p>
+        <SpendBar income={sum.income} expense={sum.expense} />
+        <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-label">
+          <div className="flex items-center gap-1.5">
+            <dt className="text-ink-2">{t('income')}</dt>
+            <dd className="tabular font-semibold">{formatTHB(sum.income, lang)}</dd>
           </div>
-          <div>
-            <p className="text-xs text-ink-2">{t('savingRate')}</p>
-            <p className="tabular font-semibold">{sum.savingRate == null ? '-' : `${Math.round(sum.savingRate * 100)}%`}</p>
+          <div className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-sm" style={{ background: 'var(--expense)' }} aria-hidden />
+            <dt className="text-ink-2">{t('expense')}</dt>
+            <dd className="tabular font-semibold">
+              {formatTHB(sum.expense, lang)}
+              {sum.income > 0 && <span className="font-normal text-muted"> ({pct(sum.expense / sum.income)})</span>}
+            </dd>
           </div>
-        </div>
+        </dl>
         {budget ? (
-          <div className="mt-3">
-            <div className="mb-1 flex justify-between text-xs text-ink-2">
+          <div className="mt-4">
+            <div className="mb-1.5 flex justify-between text-caption text-ink-2">
               <span>{t('dash_budget')}</span>
-              <span className={`tabular ${sum.expense > budget ? 'font-semibold text-bad' : ''}`}>
+              <span className={`tabular ${sum.expense > budget ? 'flex items-center gap-1 font-semibold text-bad' : ''}`}>
+                {sum.expense > budget && <AlertTriangle size={13} aria-hidden />}
                 {sum.expense > budget
                   ? t('dash_budgetOver', { amount: formatTHB(sum.expense - budget, lang) })
                   : t('dash_budgetLeft', { amount: formatTHB(budget - sum.expense, lang) })}
               </span>
             </div>
-            <ProgressBar value={sum.expense / budget} color={sum.expense > budget ? 'var(--bad)' : 'var(--brand)'} />
+            <ProgressBar value={sum.expense / budget} color={sum.expense > budget ? 'var(--bad)' : 'var(--ink-2)'} label={t('dash_budget')} />
           </div>
         ) : null}
-      </Card>
+      </section>
 
-      <div className="mb-3 grid grid-cols-4 gap-2">
-        <QuickAction to="/add?type=income" icon={<ArrowDownCircle size={22} />} label={t('dash_addIncome')} />
-        <QuickAction to="/add?type=expense" icon={<ArrowUpCircle size={22} />} label={t('dash_addExpense')} />
-        <QuickAction to="/add?type=transfer" icon={<ArrowLeftRight size={22} />} label={t('transfer')} />
-        <QuickAction to="/scan" icon={<ScanLine size={22} />} label={t('dash_scan')} />
+      {/* One main action, three smaller ones */}
+      <div className="mb-8">
+        <Link to="/scan" className={`${btnPrimary} w-full`}>
+          <ScanLine size={20} aria-hidden /> {t('home_scan')}
+        </Link>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <QuickLink to="/add?type=expense" icon={<Minus size={16} />} label={t('expense')} />
+          <QuickLink to="/add?type=income" icon={<Plus size={16} />} label={t('income')} />
+          <QuickLink to="/add?type=transfer" icon={<ArrowLeftRight size={16} />} label={t('transfer_tab')} />
+        </div>
       </div>
 
       {acc.accounts.length > 0 && (
-        <Link to="/accounts" className="mb-4 block rounded-2xl border border-line bg-surface p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-ink-2">{t('acc_total')}</span>
-            <span className={`tabular text-lg font-bold ${acc.total < 0 ? 'text-bad' : ''}`}>{formatTHB(acc.total, lang)}</span>
-          </div>
-          <div className="-mx-4 mt-2 flex gap-2 overflow-x-auto px-4">
-            {acc.accounts.map((a) => (
-              <span key={a.id} className="shrink-0 rounded-xl bg-surface-2 px-3 py-1.5 text-xs">
-                <span aria-hidden>{KIND_ICON[a.kind]}</span> <span className="text-ink-2">{a.name}</span>{' '}
-                <span className="tabular font-semibold">{formatTHB(acc.balances.get(a.id!) ?? 0, lang, { compact: true })}</span>
-              </span>
-            ))}
-          </div>
-        </Link>
+        <section className="mb-8">
+          <SectionTitle action={<Link to="/accounts" className={linkCls}>{t('dash_seeAll')}</Link>}>
+            {t('home_accounts')} <span className="tabular font-normal text-ink-2">· {formatTHB(acc.total, lang)}</span>
+          </SectionTitle>
+          <ul className="divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+            {acc.accounts.slice(0, 4).map((a) => {
+              const b = acc.balances.get(a.id!) ?? 0
+              return (
+                <li key={a.id}>
+                  <Link to={`/accounts/${a.id}`} className="flex min-h-14 items-center gap-3">
+                    <IconBadge color={catColor(a.color)} size={34}>
+                      <AccountIcon kind={a.kind} size={17} />
+                    </IconBadge>
+                    <span className="min-w-0 flex-1 truncate text-body">{a.name}</span>
+                    <span className={`tabular text-body font-semibold ${b < 0 ? 'text-bad' : ''}`}>{formatTHB(b, lang)}</span>
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       )}
 
-      {txs && !hasAny && <p className="mb-4 rounded-2xl border border-dashed border-line p-6 text-center text-muted">{t('dash_noData')}</p>}
-
-      {hasAny && (
-        <>
-          <Card className="mb-3">
-            <SectionTitle>{t('dash_trend')}</SectionTitle>
-            <TrendChart data={series} />
-          </Card>
-
-          <Card className="mb-3">
-            <SectionTitle>{t('dash_byCategory')}</SectionTitle>
-            {byCat.length ? <CategoryDonut data={byCat} categories={catMap} /> : <p className="text-sm text-muted">{t('dash_noExpense')}</p>}
-          </Card>
-        </>
+      {topSpend.length > 0 && (
+        <section className="mb-8">
+          <SectionTitle action={<Link to="/analysis" className={linkCls}>{t('dash_analysis')}</Link>}>{t('home_topSpend')}</SectionTitle>
+          <ul className="space-y-3">
+            {topSpend.map((r) => {
+              const c = catMap.get(r.categoryId)
+              return (
+                <li key={r.categoryId}>
+                  <div className="mb-1 flex items-center gap-2 text-label">
+                    <CategoryIcon icon={c?.icon} size={16} className="text-ink-2" />
+                    <span className="min-w-0 flex-1 truncate">{categoryName(c, lang)}</span>
+                    <span className="tabular font-semibold">{formatTHB(r.total, lang)}</span>
+                  </div>
+                  <ProgressBar value={sum.expense ? r.total / sum.expense : 0} color={catColor(c?.color)} label={categoryName(c, lang)} />
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       )}
 
-      {goals && goals.length > 0 && (
-        <Card className="mb-3">
-          <SectionTitle action={<Link to="/goals" className="text-xs text-brand">{t('dash_seeAll')}</Link>}>{t('dash_goals')}</SectionTitle>
-          <div className="space-y-3">
-            {goals.slice(0, 3).map(({ goal, progress }) => (
-              <div key={goal.id}>
-                <div className="mb-1 flex justify-between gap-2 text-sm">
-                  <span className="truncate font-medium">{goal.name}</span>
-                  <span className="tabular text-ink-2">{Math.min(100, Math.round(progress.ratio * 100))}%</span>
-                </div>
-                <ProgressBar value={progress.ratio} color={goal.color} />
-              </div>
-            ))}
-          </div>
-        </Card>
+      {goals && (
+        <section className="mb-8">
+          <SectionTitle action={goals.length > 0 && <Link to="/goals" className={linkCls}>{t('dash_seeAll')}</Link>}>{t('dash_goals')}</SectionTitle>
+          {goals.length === 0 ? (
+            <Link to="/goals" className="flex min-h-14 items-center gap-3 rounded-2xl border border-dashed border-field px-4 text-body">
+              <Target size={20} className="text-brand" aria-hidden />
+              <span className="flex-1">{t('goal_start')}</span>
+              <ChevronRight size={18} className="text-muted" aria-hidden />
+            </Link>
+          ) : (
+            <ul className="space-y-3">
+              {goals.slice(0, 2).map(({ goal, progress }) => (
+                <li key={goal.id}>
+                  <Link to="/goals" className="block min-h-11 py-1">
+                    <div className="mb-1 flex justify-between gap-2 text-label">
+                      <span className="truncate">{goal.name}</span>
+                      <span className="tabular text-ink-2">{pct(Math.min(1, progress.ratio))}</span>
+                    </div>
+                    <ProgressBar value={progress.ratio} color={catColor(goal.color)} label={goal.name} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       )}
 
-      {hasAny && (
-        <Card className="mb-3">
-          <SectionTitle action={<Link to="/transactions" className="text-xs text-brand">{t('dash_seeAll')}</Link>}>{t('dash_recent')}</SectionTitle>
-          <div className="divide-y divide-line">
-            {recent!.map((x) => (
-              <TransactionRow key={x.id} tx={x} category={catMap.get(x.categoryId)} account={acc.accounts.length > 1 ? acc.byId.get(x.accountId!) : undefined} />
+      {recent && recent.length > 0 && (
+        <section className="mb-6">
+          <SectionTitle action={<Link to="/transactions" className={linkCls}>{t('dash_seeAll')}</Link>}>{t('dash_recent')}</SectionTitle>
+          <div className="divide-y divide-line rounded-2xl border border-line bg-surface px-4">
+            {recent.map((x) => (
+              <TransactionRow
+                key={x.id}
+                tx={x}
+                category={catMap.get(x.categoryId)}
+                account={acc.accounts.length > 1 ? acc.byId.get(x.accountId!) : undefined}
+              />
             ))}
           </div>
-        </Card>
+        </section>
       )}
     </main>
   )
 }
 
-function QuickAction({ to, icon, label }: { to: string; icon: React.ReactNode; label: string }) {
+/** Where this month's income went: spent vs kept, in one bar. */
+function SpendBar({ income, expense }: { income: number; expense: number }) {
+  const { t } = useI18n()
+  if (income <= 0 && expense <= 0) return null
+  const spent = income > 0 ? Math.min(1, expense / income) : 1
   return (
-    <Link to={to} className="flex flex-col items-center gap-1 rounded-2xl border border-line bg-surface px-2 py-3 text-center text-xs font-medium">
-      <span className="text-brand" aria-hidden>
+    <div className="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full" role="img" aria-label={t('home_barLabel', { pct: pct(spent) })}>
+      {spent > 0 && <div className="h-full rounded-l-full" style={{ width: `${spent * 100}%`, background: 'var(--expense)' }} />}
+      {spent < 1 && <div className="h-full flex-1 rounded-r-full" style={{ background: 'var(--brand)' }} />}
+    </div>
+  )
+}
+
+function QuickLink({ to, icon, label }: { to: string; icon: React.ReactNode; label: string }) {
+  return (
+    <Link
+      to={to}
+      className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-field bg-surface px-2 text-label font-medium text-ink"
+    >
+      <span aria-hidden className="text-ink-2">
         {icon}
       </span>
-      {label}
+      <span className="truncate">{label}</span>
     </Link>
   )
 }

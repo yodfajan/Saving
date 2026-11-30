@@ -14,13 +14,31 @@ export async function loadClassifyContext(): Promise<ClassifyContext> {
 
 export type SavedRef = { kind: 'tx' | 'transfer'; id: number }
 
-/** Finds a record already saved from the same slip (same transaction reference). */
-export async function findBySlipRef(ref?: string): Promise<SavedRef | undefined> {
-  if (!ref) return undefined
-  const tx = await db.transactions.filter((t) => t.slipRef === ref).first()
-  if (tx) return { kind: 'tx', id: tx.id! }
-  const tr = await db.transfers.filter((t) => t.slipRef === ref).first()
-  return tr ? { kind: 'transfer', id: tr.id! } : undefined
+/**
+ * exact: the same photo, or a slip with the same transaction reference, is already saved.
+ * similar: a record with the same type, amount and date exists (maybe the same payment).
+ */
+export type Duplicate = { level: 'exact' | 'similar'; existing: SavedRef }
+
+export async function findDuplicate(d: Pick<Draft, 'mode' | 'amount' | 'date' | 'slipRef' | 'imageHash'>): Promise<Duplicate | undefined> {
+  const same = (x: { slipRef?: string; imageHash?: string }) =>
+    (!!d.imageHash && x.imageHash === d.imageHash) || (!!d.slipRef && x.slipRef === d.slipRef)
+  const tx = await db.transactions.filter(same).first()
+  if (tx) return { level: 'exact', existing: { kind: 'tx', id: tx.id! } }
+  const tr = await db.transfers.filter(same).first()
+  if (tr) return { level: 'exact', existing: { kind: 'transfer', id: tr.id! } }
+
+  if (d.amount == null || !d.date) return undefined
+  if (d.mode === 'transfer') {
+    const t = await db.transfers.where('date').equals(d.date).filter((x) => x.amount === d.amount).first()
+    return t ? { level: 'similar', existing: { kind: 'transfer', id: t.id! } } : undefined
+  }
+  const t = await db.transactions
+    .where('date')
+    .equals(d.date)
+    .filter((x) => x.type === d.mode && x.amount === d.amount && x.transferId == null)
+    .first()
+  return t ? { level: 'similar', existing: { kind: 'tx', id: t.id! } } : undefined
 }
 
 export const savedRefPath = (r: SavedRef) => (r.kind === 'tx' ? `/edit/${r.id}` : `/transfer/${r.id}`)
@@ -38,6 +56,7 @@ export function draftToScanState(d: Draft, image: Blob | undefined, hasOwner: bo
     receiptImage: image,
     ocrText: d.ocrText,
     slipRef: d.slipRef,
+    imageHash: d.imageHash,
   }
   const transfer: Partial<Transfer> = {
     fromAccountId: d.fromAccountId ?? (d.mode === 'expense' ? d.accountId : undefined),
@@ -48,6 +67,7 @@ export function draftToScanState(d: Draft, image: Blob | undefined, hasOwner: bo
     receiptImage: image,
     ocrText: d.ocrText,
     slipRef: d.slipRef,
+    imageHash: d.imageHash,
   }
   return {
     mode: d.mode,
@@ -71,6 +91,7 @@ export async function saveDraft(d: Draft, image: Blob | undefined) {
       receiptImage: image,
       ocrText: d.ocrText,
       slipRef: d.slipRef,
+      imageHash: d.imageHash,
       createdAt,
     })
   }
@@ -85,6 +106,7 @@ export async function saveDraft(d: Draft, image: Blob | undefined) {
     receiptImage: image,
     ocrText: d.ocrText,
     slipRef: d.slipRef,
+    imageHash: d.imageHash,
     createdAt,
   })
 }

@@ -5,7 +5,7 @@ import AccountForm from '../components/AccountForm'
 import TransferRow from '../components/TransferRow'
 import { Card, Page, SectionTitle, btnPrimary } from '../components/ui'
 import { db } from '../db/db'
-import { KIND_ICON } from '../db/seed'
+import { AccountIcon, IconBadge, catColor } from '../components/icons'
 import { useI18n } from '../i18n/I18nProvider'
 import { formatTHB } from '../lib/format'
 import { useAccounts } from '../lib/useAccounts'
@@ -24,21 +24,21 @@ export default function Accounts() {
         !creating && (
           <button
             type="button"
-            className="flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1.5 text-sm font-medium text-brand"
+            className="flex min-h-11 items-center gap-1.5 rounded-full bg-brand-soft px-4 text-label font-medium text-brand"
             onClick={() => setParams({ new: '1' }, { replace: true })}
           >
-            <Plus size={16} aria-hidden /> {t('acc_add')}
+            <Plus size={18} aria-hidden /> {t('acc_add')}
           </button>
         )
       }
     >
-      <Card className="mb-3 bg-brand-soft">
-        <p className="text-sm text-ink-2">{t('acc_total')}</p>
-        <p className={`tabular text-3xl font-bold ${total < 0 ? 'text-bad' : ''}`}>{formatTHB(total, lang)}</p>
-        <Link to="/add?type=transfer" className={`${btnPrimary} mt-3 w-full`}>
+      <div className="mb-6">
+        <p className="text-label text-ink-2">{t('acc_total')}</p>
+        <p className={`tabular text-figure font-bold ${total < 0 ? 'text-bad' : ''}`}>{formatTHB(total, lang)}</p>
+        <Link to="/add?type=transfer" className={`${btnPrimary} mt-4 w-full`}>
           <ArrowLeftRight size={18} aria-hidden /> {t('transfer')}
         </Link>
-      </Card>
+      </div>
 
       {creating && (
         <Card className="mb-3">
@@ -53,17 +53,13 @@ export default function Accounts() {
             const b = balances.get(a.id!) ?? 0
             return (
               <li key={a.id}>
-                <Link to={`/accounts/${a.id}`} className="flex items-center gap-3 py-3">
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-lg"
-                    style={{ background: `${a.color}22` }}
-                    aria-hidden
-                  >
-                    {KIND_ICON[a.kind]}
-                  </span>
+                <Link to={`/accounts/${a.id}`} className="flex min-h-16 items-center gap-3 py-3">
+                  <IconBadge color={catColor(a.color)}>
+                    <AccountIcon kind={a.kind} size={19} />
+                  </IconBadge>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{a.name}</span>
-                    <span className="block text-xs text-muted">{t(`kind_${a.kind}`)}</span>
+                    <span className="block text-caption text-muted">{t(`kind_${a.kind}`)}</span>
                   </span>
                   <span className={`tabular font-semibold ${b < 0 ? 'text-bad' : ''}`}>{formatTHB(b, lang)}</span>
                   <ChevronRight size={16} className="text-muted" aria-hidden />
@@ -76,7 +72,7 @@ export default function Accounts() {
 
       <Card>
         <SectionTitle>{t('acc_recentTransfers')}</SectionTitle>
-        {transfers && transfers.length === 0 && <p className="text-sm text-muted">{t('acc_noTransfers')}</p>}
+        {transfers && transfers.length === 0 && <p className="text-label text-muted">{t('acc_noTransfers')}</p>}
         <div className="divide-y divide-line">
           {transfers?.map((tr) => <TransferRow key={tr.id} transfer={tr} byId={byId} showDate />)}
         </div>

@@ -12,6 +12,7 @@ const Settings = lazy(() => import('./pages/Settings'))
 const Accounts = lazy(() => import('./pages/Accounts'))
 const AccountDetail = lazy(() => import('./pages/AccountDetail'))
 const EditTransfer = lazy(() => import('./pages/EditTransfer'))
+const Analysis = lazy(() => import('./pages/Analysis'))
 
 export default function App() {
   return (
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/accounts" element={<Accounts />} />
           <Route path="/accounts/:id" element={<AccountDetail />} />
           <Route path="/transfer/:id" element={<EditTransfer />} />
+          <Route path="/analysis" element={<Analysis />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

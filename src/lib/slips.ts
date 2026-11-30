@@ -21,6 +21,8 @@ export interface Draft {
   fromAccountId?: number
   toAccountId?: number
   slipRef?: string
+  /** Fingerprint of the photo this draft was read from */
+  imageHash?: string
   ocrText: string
   sure: { mode: boolean; amount: boolean; date: boolean }
 }

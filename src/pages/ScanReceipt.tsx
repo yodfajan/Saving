@@ -1,11 +1,14 @@
-import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { AlertTriangle, Camera, ImageUp, Loader2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { AlertTriangle, Camera, Download, ImageUp, Loader2, Share2, ShieldCheck } from 'lucide-react'
 import BatchScan from '../components/BatchScan'
-import { Page, ProgressBar, btnPrimary, btnSecondary } from '../components/ui'
+import { Page, ProgressBar, btnPrimary, btnSecondary, linkCls } from '../components/ui'
+import { db } from '../db/db'
 import { useI18n } from '../i18n/I18nProvider'
 import { analyzeImage } from '../ocr/analyze'
-import { draftToScanState, findBySlipRef, loadClassifyContext, savedRefPath, type SavedRef } from '../lib/slipStore'
+import { draftToScanState, findDuplicate, loadClassifyContext, savedRefPath, type Duplicate } from '../lib/slipStore'
+import { takeSharedFiles } from '../lib/shareTarget'
 import { useObjectUrl } from '../lib/useObjectUrl'
 import type { ScanPrefill } from './AddTransaction'
 
@@ -20,9 +23,25 @@ export default function ScanReceipt() {
   const [batch, setBatch] = useState<File[]>()
   const [phase, setPhase] = useState<Phase>('idle')
   const [progress, setProgress] = useState(0)
-  const [duplicate, setDuplicate] = useState<{ existing: SavedRef; ref: string; state: ScanPrefill }>()
+  const [duplicate, setDuplicate] = useState<Duplicate & { ref?: string; state: ScanPrefill }>()
+  const [sharedMsg, setSharedMsg] = useState<string>()
+  const [params, setParams] = useSearchParams()
+
+  // Photos shared to the app (Android share sheet) arrive via the service worker.
+  useEffect(() => {
+    if (!params.has('shared')) return
+    setParams({}, { replace: true })
+    void takeSharedFiles().then((files) => {
+      if (!files.length) return setSharedMsg(t('scan_noImages'))
+      setSharedMsg(t('scan_shared', { n: files.length }))
+      if (files.length > 1) setBatch(files)
+      else void run(files[0])
+    })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const preview = useObjectUrl(file)
   const busy = phase === 'loading' || phase === 'recognizing'
+  const ocrReady = useLiveQuery(async () => !!(await db.settings.get('ocrReady'))?.value, [])
+  const isAndroid = /android/i.test(navigator.userAgent)
 
   const openForm = (state: ScanPrefill) => navigate(`/add?type=${state.mode}`, { state, replace: true })
 
@@ -37,9 +56,9 @@ export default function ScanReceipt() {
         setProgress(p)
       })
       const state = draftToScanState(draft, stored, ctx.ownerNames.length > 0)
-      const existing = await findBySlipRef(draft.slipRef)
-      if (existing) {
-        setDuplicate({ existing, ref: draft.slipRef!, state })
+      const dup = await findDuplicate(draft)
+      if (dup) {
+        setDuplicate({ ...dup, ref: draft.slipRef, state })
         setPhase('duplicate')
         return
       }
@@ -60,25 +79,31 @@ export default function ScanReceipt() {
   if (batch) return <BatchScan files={batch} onCancel={() => setBatch(undefined)} />
 
   return (
-    <Page title={t('scan_title')}>
-      <p className="mb-2 text-sm text-ink-2">{t('scan_hint')}</p>
-      <p className="mb-4 text-sm text-ink-2">{t('scan_slipHint')}</p>
+    <Page title={t('scan_title')} back="/">
+      {sharedMsg && (
+        <p className="mb-3 rounded-xl bg-brand-soft p-3 text-label" role="status">
+          {sharedMsg}
+        </p>
+      )}
 
       {preview ? (
         <div className="mb-4 overflow-hidden rounded-2xl border border-line bg-surface">
           <img src={preview} alt={t('form_receipt')} className="mx-auto max-h-[50vh] object-contain" />
         </div>
       ) : (
-        <div className="mb-4 grid grid-cols-2 gap-3">
-          <button type="button" className={`${btnPrimary} flex-col py-6`} onClick={() => cameraRef.current?.click()}>
-            <Camera size={28} aria-hidden />
-            {t('scan_camera')}
-          </button>
-          <button type="button" className={`${btnSecondary} flex-col py-6`} onClick={() => pickRef.current?.click()}>
-            <ImageUp size={28} aria-hidden />
-            {t('scan_pick')}
-          </button>
-        </div>
+        <>
+          <p className="mb-4 text-body text-ink-2">{t('scan_hintShort')}</p>
+          <div className="mb-3 grid grid-cols-2 gap-3">
+            <button type="button" className={`${btnPrimary} min-h-28 flex-col`} onClick={() => cameraRef.current?.click()}>
+              <Camera size={28} aria-hidden />
+              {t('scan_camera')}
+            </button>
+            <button type="button" className={`${btnSecondary} min-h-28 flex-col`} onClick={() => pickRef.current?.click()}>
+              <ImageUp size={28} aria-hidden />
+              {t('scan_pickMany')}
+            </button>
+          </div>
+        </>
       )}
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={onFiles} />
@@ -86,7 +111,7 @@ export default function ScanReceipt() {
 
       {busy && (
         <div className="mb-4 space-y-2" role="status" aria-live="polite">
-          <p className="flex items-center gap-2 text-sm font-medium">
+          <p className="flex items-center gap-2 text-label font-medium">
             <Loader2 size={16} className="animate-spin" aria-hidden />
             {phase === 'loading' ? t('scan_loading') : t('scan_reading')}
           </p>
@@ -96,9 +121,13 @@ export default function ScanReceipt() {
 
       {phase === 'duplicate' && duplicate && (
         <div className="mb-4 space-y-3">
-          <p className="flex gap-2 rounded-xl bg-warn-soft p-3 text-sm" role="alert">
+          <p className="flex gap-2 rounded-xl bg-warn-soft p-3 text-label" role="alert">
             <AlertTriangle size={18} className="shrink-0" aria-hidden />
-            {t('scan_duplicate', { ref: duplicate.ref })}
+            {duplicate.level === 'similar'
+              ? t('scan_similar')
+              : duplicate.ref
+                ? t('scan_duplicate', { ref: duplicate.ref })
+                : t('batch_dup')}
           </p>
           <div className="flex gap-3">
             <Link to={savedRefPath(duplicate.existing)} replace className={`${btnPrimary} flex-1`}>
@@ -113,7 +142,7 @@ export default function ScanReceipt() {
 
       {phase === 'error' && (
         <div className="mb-4 space-y-3">
-          <p className="rounded-xl bg-warn-soft p-3 text-sm" role="alert">
+          <p className="rounded-xl bg-warn-soft p-3 text-label" role="alert">
             {t('scan_failed')}
           </p>
           <div className="flex gap-3">
@@ -134,9 +163,25 @@ export default function ScanReceipt() {
         </div>
       )}
 
-      <p className="mb-4 rounded-xl bg-surface-2 p-3 text-xs text-ink-2">{t('scan_firstTime')}</p>
+      {phase === 'idle' && (
+        <ul className="mb-4 space-y-2 text-caption text-muted">
+          <li className="flex gap-2">
+            <ShieldCheck size={16} className="shrink-0" aria-hidden /> {t('scan_private')}
+          </li>
+          {ocrReady === false && (
+            <li className="flex gap-2">
+              <Download size={16} className="shrink-0" aria-hidden /> {t('scan_firstTimeShort')}
+            </li>
+          )}
+          {isAndroid && (
+            <li className="flex gap-2">
+              <Share2 size={16} className="shrink-0" aria-hidden /> {t('scan_shareTip')}
+            </li>
+          )}
+        </ul>
+      )}
 
-      <Link to="/add" className="block text-center text-sm text-brand underline-offset-2 hover:underline">
+      <Link to="/add" className={`${linkCls} w-full justify-center`}>
         {t('scan_manual')}
       </Link>
     </Page>

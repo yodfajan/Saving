@@ -26,7 +26,7 @@ export default function TransferRow({ transfer: tr, byId, accountId, showDate }:
     .filter(Boolean)
     .join(' · ')
   return (
-    <Link to={`/transfer/${tr.id}`} className="flex items-center gap-3 py-2.5">
+    <Link to={`/transfer/${tr.id}`} className="flex min-h-14 items-center gap-3 py-2.5">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-2 text-ink-2" aria-hidden>
         {topUp ? <Smartphone size={18} /> : <ArrowLeftRight size={18} />}
       </span>
@@ -34,7 +34,7 @@ export default function TransferRow({ transfer: tr, byId, accountId, showDate }:
         <span className="block truncate font-medium">
           {topUp ? t('topup') : t('transfer_short')}: {from} → {to}
         </span>
-        {sub && <span className="block truncate text-sm text-muted">{sub}</span>}
+        {sub && <span className="block truncate text-label text-muted">{sub}</span>}
       </span>
       <span className="tabular shrink-0 font-semibold text-ink-2">
         {signed == null ? formatTHB(tr.amount, lang) : formatTHB(signed, lang, { sign: true })}

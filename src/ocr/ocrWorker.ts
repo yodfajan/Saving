@@ -1,4 +1,5 @@
 import { createWorker, type Worker } from 'tesseract.js'
+import { setSetting } from '../db/db'
 
 export type OcrProgress = (status: 'loading' | 'recognizing', progress: number) => void
 
@@ -27,6 +28,8 @@ export async function recognizeReceipt(image: HTMLCanvasElement | Blob, onProgre
     const worker = await getWorker()
     await worker.setParameters({ preserve_interword_spaces: '1' })
     const { data } = await worker.recognize(image)
+    // Engine and language data are now cached; the scan screen can drop the download note.
+    void setSetting('ocrReady', true)
     return data.text
   } finally {
     listener = null

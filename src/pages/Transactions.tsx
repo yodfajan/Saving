@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { Search } from 'lucide-react'
+import { Plus, ScanLine, Search } from 'lucide-react'
 import TransactionRow from '../components/TransactionRow'
-import { Card, MonthPicker, Page, inputCls } from '../components/ui'
+import { Card, MonthPicker, Page, btnPrimary, btnSecondary, inputCls } from '../components/ui'
 import { db, type TxType } from '../db/db'
 import { useI18n } from '../i18n/I18nProvider'
 import { categoryName, formatDayHeader, formatTHB, todayISO } from '../lib/format'
@@ -44,16 +45,23 @@ export default function Transactions() {
 
   return (
     <Page title={t('tx_title')} action={<MonthPicker month={month} onChange={setMonth} />}>
-      <div className="mb-3 grid grid-cols-3 gap-2 text-center">
+      <dl className="mb-4 grid grid-cols-3 divide-x divide-line rounded-xl border border-line bg-surface py-2 text-center">
         <Stat label={t('income')} value={formatTHB(sum.income, lang, { compact: true })} />
         <Stat label={t('expense')} value={formatTHB(sum.expense, lang, { compact: true })} />
-        <Stat label={t('net')} value={formatTHB(sum.net, lang, { compact: true })} tone={sum.net < 0 ? 'bad' : 'good'} />
-      </div>
+        <Stat label={t('net')} value={formatTHB(sum.net, lang, { compact: true })} tone={sum.net < 0 ? 'bad' : undefined} />
+      </dl>
 
-      <div className="mb-3 space-y-2">
+      <div className="mb-4 space-y-2">
         <div className="relative">
-          <Search size={18} className="absolute top-3 left-3 text-muted" aria-hidden />
-          <input className={`${inputCls} pl-10`} placeholder={t('tx_search')} value={q} onChange={(e) => setQ(e.target.value)} />
+          <Search size={18} className="pointer-events-none absolute top-3.5 left-3 text-muted" aria-hidden />
+          <input
+            type="search"
+            className={`${inputCls} pl-10`}
+            placeholder={t('tx_search')}
+            aria-label={t('tx_search')}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
         </div>
         <div className="flex gap-2">
           <select
@@ -80,7 +88,7 @@ export default function Transactions() {
             </option>
             {visibleCats.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.icon} {categoryName(c, lang)}
+                {categoryName(c, lang)}
                 {type === 'all' ? ` (${c.type === 'income' ? t('income') : t('expense')})` : ''}
               </option>
             ))}
@@ -88,14 +96,26 @@ export default function Transactions() {
         </div>
       </div>
 
-      {txs && groups.length === 0 && <p className="py-10 text-center text-muted">{t('tx_empty')}</p>}
+      {txs && groups.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-field p-6 text-center">
+          <p className="mb-4 text-body text-ink-2">{q || type !== 'all' || categoryId !== 'all' ? t('tx_noMatch') : t('tx_empty')}</p>
+          <div className="flex justify-center gap-2">
+            <Link to="/scan" className={btnPrimary}>
+              <ScanLine size={18} aria-hidden /> {t('dash_scan')}
+            </Link>
+            <Link to="/add" className={btnSecondary}>
+              <Plus size={18} aria-hidden /> {t('nav_add')}
+            </Link>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-3">
         {groups.map(([date, items]) => {
           const day = summarize(items)
           return (
             <Card key={date} className="py-2">
-              <div className="flex justify-between border-b border-line py-1.5 text-xs text-muted">
+              <div className="flex justify-between border-b border-line py-1.5 text-caption text-muted">
                 <span>{formatDayHeader(date, lang)}</span>
                 <span className="tabular">{formatTHB(day.net, lang, { sign: true })}</span>
               </div>
@@ -114,19 +134,17 @@ export default function Transactions() {
         })}
       </div>
       {filtered.length > 0 && (
-        <p className="py-4 text-center text-xs text-muted">{t('tx_count', { n: filtered.length })}</p>
+        <p className="py-4 text-center text-caption text-muted">{t('tx_count', { n: filtered.length })}</p>
       )}
     </Page>
   )
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: 'good' | 'bad' }) {
+function Stat({ label, value, tone }: { label: string; value: string; tone?: 'bad' }) {
   return (
-    <div className="rounded-xl border border-line bg-surface px-2 py-2">
-      <div className="text-xs text-muted">{label}</div>
-      <div className={`tabular text-sm font-semibold ${tone === 'bad' ? 'text-bad' : tone === 'good' ? 'text-good' : ''}`}>
-        {value}
-      </div>
+    <div className="px-2">
+      <dt className="text-caption text-muted">{label}</dt>
+      <dd className={`tabular text-body font-semibold ${tone === 'bad' ? 'text-bad' : ''}`}>{value}</dd>
     </div>
   )
 }

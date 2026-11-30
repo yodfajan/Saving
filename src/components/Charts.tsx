@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import type { Category } from '../db/db'
-import { OTHER_COLOR } from '../db/seed'
-import { useI18n } from '../i18n/I18nProvider'
-import { categoryName, formatMonth, formatTHB } from '../lib/format'
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { useI18n, type Lang } from '../i18n/I18nProvider'
+import { formatMonth, formatTHB } from '../lib/format'
+import { linkCls } from './ui'
 
 interface TrendRow {
   month: string
@@ -11,25 +10,41 @@ interface TrendRow {
   expense: number
 }
 
+/** Same compact format for every axis tick (1.5K, 28K, 1.2M), never mixed with full numbers. */
+function axisNumber(v: number, lang: Lang) {
+  return new Intl.NumberFormat(lang === 'th' ? 'th-TH' : 'en-GB', { notation: 'compact', maximumFractionDigits: 1 }).format(v)
+}
+
+const tick = { fill: 'var(--muted)', fontSize: 12 }
+const tooltipStyle = {
+  contentStyle: { background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 13 },
+  labelStyle: { color: 'var(--ink)', fontWeight: 600 },
+  itemStyle: { color: 'var(--ink-2)' },
+}
+
 export function TrendChart({ data }: { data: TrendRow[] }) {
   const { t, lang } = useI18n()
   const [asTable, setAsTable] = useState(false)
-  const rows = data.map((d) => ({ ...d, label: formatMonth(d.month, lang, 'short') }))
+  const spansYears = new Set(data.map((d) => d.month.slice(0, 4))).size > 1 && data.length > 6
+  const rows = data.map((d) => ({
+    ...d,
+    label: spansYears && d.month.endsWith('-01') ? formatMonth(d.month, lang) : formatMonth(d.month, lang, 'short'),
+  }))
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between gap-2 text-xs text-ink-2">
+      <div className="mb-1 flex items-center justify-between gap-2 text-caption text-ink-2">
         <div className="flex gap-3">
           <LegendDot color="var(--income)" label={t('income')} />
           <LegendDot color="var(--expense)" label={t('expense')} />
         </div>
-        <button type="button" className="text-brand underline-offset-2 hover:underline" onClick={() => setAsTable((v) => !v)}>
+        <button type="button" className={linkCls} onClick={() => setAsTable((v) => !v)}>
           {asTable ? t('dash_chart') : t('dash_table')}
         </button>
       </div>
       {asTable ? (
-        <table className="tabular w-full text-sm">
-          <thead className="text-xs text-muted">
+        <table className="tabular w-full text-label">
+          <thead className="text-caption text-muted">
             <tr>
               <th className="py-1 text-left font-medium">{t('month')}</th>
               <th className="py-1 text-right font-medium">{t('income')}</th>
@@ -40,10 +55,10 @@ export function TrendChart({ data }: { data: TrendRow[] }) {
           <tbody>
             {rows.map((r) => (
               <tr key={r.month} className="border-t border-line">
-                <td className="py-1.5">{formatMonth(r.month, lang)}</td>
-                <td className="py-1.5 text-right">{formatTHB(r.income, lang)}</td>
-                <td className="py-1.5 text-right">{formatTHB(r.expense, lang)}</td>
-                <td className="py-1.5 text-right">{formatTHB(r.income - r.expense, lang)}</td>
+                <td className="py-2">{formatMonth(r.month, lang)}</td>
+                <td className="py-2 text-right">{formatTHB(r.income, lang)}</td>
+                <td className="py-2 text-right">{formatTHB(r.expense, lang)}</td>
+                <td className="py-2 text-right">{formatTHB(r.income - r.expense, lang)}</td>
               </tr>
             ))}
           </tbody>
@@ -51,25 +66,17 @@ export function TrendChart({ data }: { data: TrendRow[] }) {
       ) : (
         <div className="h-52">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={rows} barGap={2} barCategoryGap="28%" margin={{ top: 4, right: 0, bottom: 0, left: -8 }}>
+            <BarChart data={rows} barGap={2} barCategoryGap="28%" margin={{ top: 4, right: 0, bottom: 0, left: -12 }}>
               <CartesianGrid vertical={false} stroke="var(--grid)" />
-              <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: 'var(--axis)' }} tick={{ fill: 'var(--muted)', fontSize: 11 }} />
-              <YAxis
-                width={48}
-                tickLine={false}
-                axisLine={false}
-                tick={{ fill: 'var(--muted)', fontSize: 11 }}
-                tickFormatter={(v: number) => formatTHB(v, lang, { compact: true }).replace('฿', '')}
-              />
+              <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: 'var(--axis)' }} tick={tick} />
+              <YAxis width={48} tickLine={false} axisLine={false} tick={tick} tickFormatter={(v: number) => axisNumber(v, lang)} />
               <Tooltip
                 cursor={{ fill: 'var(--surface-2)' }}
-                contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12 }}
-                labelStyle={{ color: 'var(--ink)', fontWeight: 600 }}
-                itemStyle={{ color: 'var(--ink-2)' }}
+                {...tooltipStyle}
                 formatter={(v: number, name: string) => [formatTHB(v, lang), name === 'income' ? t('income') : t('expense')]}
               />
-              <Bar dataKey="income" fill="var(--income)" radius={[4, 4, 0, 0]} maxBarSize={22} />
-              <Bar dataKey="expense" fill="var(--expense)" radius={[4, 4, 0, 0]} maxBarSize={22} />
+              <Bar dataKey="income" fill="var(--income)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+              <Bar dataKey="expense" fill="var(--expense)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
             </BarChart>
           </ResponsiveContainer>
         </div>
@@ -78,50 +85,41 @@ export function TrendChart({ data }: { data: TrendRow[] }) {
   )
 }
 
-const MAX_SLICES = 7
-
-export function CategoryDonut({ data, categories }: { data: { categoryId: number; total: number }[]; categories: Map<number, Category> }) {
+/** One series of bars (title outside names it, so no legend). */
+export function SimpleBarChart({
+  data,
+  color = 'var(--expense)',
+  height = 160,
+  highlight,
+}: {
+  data: { label: string; value: number; tooltipLabel?: string }[]
+  color?: string
+  height?: number
+  /** Index of a bar to emphasise (others are drawn lighter) */
+  highlight?: number
+}) {
   const { lang } = useI18n()
-  const total = data.reduce((s, d) => s + d.total, 0)
-  let slices = data.map((d) => {
-    const c = categories.get(d.categoryId)
-    return { key: String(d.categoryId), name: `${c?.icon ?? ''} ${categoryName(c, lang)}`, value: d.total, color: c?.color ?? OTHER_COLOR }
-  })
-  if (slices.length > MAX_SLICES) {
-    const rest = slices.slice(MAX_SLICES - 1)
-    slices = [
-      ...slices.slice(0, MAX_SLICES - 1),
-      { key: 'rest', name: lang === 'th' ? 'อื่นๆ (รวม)' : 'Other (combined)', value: rest.reduce((s, r) => s + r.value, 0), color: OTHER_COLOR },
-    ]
-  }
-
   return (
-    <div className="flex items-center gap-4">
-      <div className="h-36 w-36 shrink-0">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie data={slices} dataKey="value" nameKey="name" innerRadius="62%" outerRadius="100%" stroke="var(--surface)" strokeWidth={slices.length > 1 ? 2 : 0} isAnimationActive={false}>
-              {slices.map((s) => (
-                <Cell key={s.key} fill={s.color} />
-              ))}
-            </Pie>
-            <Tooltip
-              contentStyle={{ background: 'var(--surface)', border: '1px solid var(--line)', borderRadius: 12, fontSize: 12 }}
-              itemStyle={{ color: 'var(--ink)' }}
-              formatter={(v: number) => formatTHB(v, lang)}
-            />
-          </PieChart>
-        </ResponsiveContainer>
-      </div>
-      <ul className="min-w-0 flex-1 space-y-1.5 text-sm">
-        {slices.map((s) => (
-          <li key={s.key} className="flex items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: s.color }} aria-hidden />
-            <span className="min-w-0 flex-1 truncate text-ink-2">{s.name}</span>
-            <span className="tabular text-ink">{Math.round((s.value / total) * 100)}%</span>
-          </li>
-        ))}
-      </ul>
+    <div style={{ height }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart data={data} margin={{ top: 4, right: 0, bottom: 0, left: -12 }} barCategoryGap="20%">
+          <CartesianGrid vertical={false} stroke="var(--grid)" />
+          <XAxis dataKey="label" tickLine={false} axisLine={{ stroke: 'var(--axis)' }} tick={tick} interval="preserveStartEnd" minTickGap={8} />
+          <YAxis width={48} tickLine={false} axisLine={false} tick={tick} tickFormatter={(v: number) => axisNumber(v, lang)} />
+          <Tooltip
+            cursor={{ fill: 'var(--surface-2)' }}
+            {...tooltipStyle}
+            labelFormatter={(l: string, p) => (p?.[0]?.payload as { tooltipLabel?: string })?.tooltipLabel ?? l}
+            formatter={(v: number) => [formatTHB(v, lang), '']}
+            separator=""
+          />
+          <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={28} isAnimationActive={false}>
+            {data.map((_, i) => (
+              <Cell key={i} fill={color} fillOpacity={highlight === undefined || highlight === i ? 1 : 0.45} />
+            ))}
+          </Bar>
+        </BarChart>
+      </ResponsiveContainer>
     </div>
   )
 }
