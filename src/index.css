@@ -1,0 +1,83 @@
+@import "tailwindcss";
+
+@theme inline {
+  --color-page: var(--page);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-soft: var(--brand-soft);
+  --color-income: var(--income);
+  --color-expense: var(--expense);
+  --color-good: var(--good);
+  --color-bad: var(--bad);
+  --color-warn-soft: var(--warn-soft);
+  --font-sans: "Noto Sans Thai", "Leelawadee UI", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+:root {
+  color-scheme: light;
+  --page: #f6f7f4;
+  --surface: #fcfcfb;
+  --surface-2: #f0efec;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --line: #e1e0d9;
+  --brand: #047857;
+  --brand-ink: #ffffff;
+  --brand-soft: #e3f3ec;
+  /* chart series: categorical slots 1 and 2 */
+  --income: #2a78d6;
+  --expense: #eb6834;
+  /* text deltas */
+  --good: #006300;
+  --bad: #c42f2f;
+  --warn-soft: #fff4d6;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --surface-2: #262624;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --line: #2c2c2a;
+    --brand: #10b981;
+    --brand-ink: #04281c;
+    --brand-soft: #12302a;
+    --income: #3987e5;
+    --expense: #d95926;
+    --good: #0ca30c;
+    --bad: #e66767;
+    --warn-soft: #3a3016;
+    --grid: #2c2c2a;
+    --axis: #383835;
+  }
+}
+
+html,
+body {
+  background: var(--page);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px; /* prevents iOS zoom on focus */
+}
